@@ -109,6 +109,22 @@ int main(int argc, char **argv)
     // An unchanged, fresh frame stays unchanged even when it is cold.
     CHECK_EQ_INT(update(&cold, ESP_OK), HICHI_DISPLAY_UNCHANGED);
 
+    // Frame-rate experiment: one full update with only 0x30 changed; the
+    // record is invalidated so the next normal update refreshes at 50 Hz.
+    CHECK_EQ_INT(update(NULL, ESP_OK), HICHI_DISPLAY_UNCHANGED);
+    fake_idf_reset();
+    CHECK_EQ_INT(hichi_display_frame_rate_test(frame, sizeof(frame), 0x04), ESP_OK);
+    CHECK_EQ_INT(fake.violations, 0);
+    CHECK(strstr(fake_idf_trace(), "command 0x30\ndata 04\ncommand 0x41\n") != NULL);
+    CHECK(strstr(fake_idf_trace(), "command 0x07\ndata a5\n") != NULL);
+    CHECK(!fake_nvs_has("frame_v3"));
+    CHECK_EQ_INT(update(NULL, ESP_OK), HICHI_DISPLAY_REFRESHED);
+    CHECK(strstr(fake_idf_trace(), "command 0x30\ndata 02\ncommand 0x41\n") != NULL);
+    // Outside FR[2:0]: rejected before any I/O.
+    fake_idf_reset();
+    CHECK_EQ_INT(hichi_display_frame_rate_test(frame, sizeof(frame), 0x08), ESP_ERR_INVALID_ARG);
+    CHECK_EQ_INT(strlen(fake_idf_trace()), 0);
+
     // Wrong size is rejected before any I/O.
     fake_idf_reset();
     CHECK_EQ_INT(hichi_display_show(frame, sizeof(frame) - 1, &refreshed), ESP_ERR_INVALID_ARG);

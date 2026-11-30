@@ -31,6 +31,11 @@ enum {
     // firmware; Good Display's GDEY042F51 reference code calls it "necessary,
     // 100 ms at least" (reverse-engineering/PANEL-RESEARCH.md).
     HICHI_EPD_SLEEP_SETTLE_MS = 100,
+    // PLL (0x30): FR[2:0] = 010, 50 Hz, dynamic frame rate off (0x420158e8).
+    // HX8717/JD79668 document FR 000..111 = 12.5, 25, 50, 65, 75, 85, 100,
+    // 120 Hz. The OTP waveform is tuned for the stock rate.
+    HICHI_EPD_PLL_STOCK = 0x02,
+    HICHI_EPD_PLL_MAX = 0x07,
 };
 
 typedef enum {
@@ -69,6 +74,10 @@ typedef struct {
     bool initialized;    // registers written since the last refresh
     bool powered;        // 0x04 issued and not yet followed by 0x02
     bool hibernating;    // 0x07 issued; next init must reset first
+    // Value sent with 0x30 during init. hichi_epd_init() sets the stock
+    // value; only the frame-rate experiment changes it. Values above
+    // HICHI_EPD_PLL_MAX are rejected before anything is sent.
+    uint8_t pll;
 } hichi_epd_t;
 
 void hichi_epd_init(hichi_epd_t *panel, const hichi_epd_bus_t *bus);

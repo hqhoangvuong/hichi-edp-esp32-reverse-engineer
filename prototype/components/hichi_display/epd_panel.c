@@ -19,7 +19,7 @@ static const register_write_t init_registers[] = {
     {0x01, 6, {0x07, 0x00, 0x22, 0x78, 0x0a, 0x22}},  // PWR: +-20 V gate, 15/6.4/-4 V source
     {0x03, 3, {0x10, 0x54, 0x44}},                    // POFS: power-off rail timing
     {0x06, 3, {0x26, 0x26, 0x26}},                    // BTST: booster soft start
-    {0x30, 1, {0x02}},                                // PLL: 50 Hz
+    {0x30, 1, {HICHI_EPD_PLL_STOCK}},                 // PLL: 50 Hz (panel->pll is sent)
     {0x41, 1, {0x00}},                                // TSE: internal sensor, +0 C
     {0x50, 1, {0x37}},                                // CDI: border white, 10 Hsync
     {0x60, 2, {0x02, 0x02}},                          // undocumented (likely TCON)
@@ -37,6 +37,7 @@ enum {
     CMD_POWER_ON = 0x04,
     CMD_DEEP_SLEEP = 0x07,
     CMD_DATA_START = 0x10,
+    CMD_PLL = 0x30,
     CMD_DISPLAY_REFRESH = 0x12,
     CMD_VCOM_DATA_INTERVAL = 0x50,
     CMD_RAM_WINDOW = 0x83,
@@ -156,10 +157,18 @@ static int fill_ram_white(hichi_epd_t *panel)
     return stream_rows(panel, white_row, 0, sizeof(white_row), HICHI_EPD_HEIGHT);
 }
 
+static bool valid_config(const hichi_epd_t *panel)
+{
+    return panel->pll <= HICHI_EPD_PLL_MAX;
+}
+
 static int ensure_initialized(hichi_epd_t *panel)
 {
     if (panel->initialized) {
         return HICHI_EPD_OK;
+    }
+    if (!valid_config(panel)) {
+        return HICHI_EPD_ERR_ARG;
     }
     if (panel->hibernating || panel->initial_write) {
         reset_pulse(panel, 20, 2);
@@ -169,7 +178,8 @@ static int ensure_initialized(hichi_epd_t *panel)
     }
     for (size_t i = 0; i < sizeof(init_registers) / sizeof(init_registers[0]); ++i) {
         const register_write_t *reg = &init_registers[i];
-        TRY(write_register(panel, reg->command, reg->data, reg->count));
+        const uint8_t *data = reg->command == CMD_PLL ? &panel->pll : reg->data;
+        TRY(write_register(panel, reg->command, data, reg->count));
     }
     if (!panel->powered) {
         TRY(command(panel, CMD_POWER_ON));
@@ -186,12 +196,13 @@ void hichi_epd_init(hichi_epd_t *panel, const hichi_epd_bus_t *bus)
         .bus = bus,
         .busy_timeout_ms = HICHI_EPD_BUSY_TIMEOUT_MS,
         .initial_write = true,
+        .pll = HICHI_EPD_PLL_STOCK,
     };
 }
 
 int hichi_epd_begin(hichi_epd_t *panel)
 {
-    if (panel == NULL || panel->bus == NULL) {
+    if (panel == NULL || panel->bus == NULL || !valid_config(panel)) {
         return HICHI_EPD_ERR_ARG;
     }
     panel->bus->set_board_enable(panel->bus->ctx, 1);

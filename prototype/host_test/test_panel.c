@@ -419,6 +419,31 @@ static void test_clock_restart_expires_record(void)
     }
 }
 
+static void test_pll_override(void)
+{
+    // Frame-rate experiment (PANEL-RESEARCH.md, Faster refresh): only the
+    // 0x30 byte changes, at its stock position.
+    mock_bus_t mock;
+    mock_bus_init(&mock);
+    hichi_epd_t panel;
+    hichi_epd_init(&panel, &mock.bus);
+    CHECK_EQ_INT(panel.pll, HICHI_EPD_PLL_STOCK);
+    panel.pll = 0x03;
+    CHECK_EQ_INT(hichi_epd_update_cycle(&panel, frame), HICHI_EPD_OK);
+    CHECK(strstr(mock.trace, "data 26 26 26\ncommand 0x30\ndata 03\ncommand 0x41\n") != NULL);
+    CHECK(strstr(mock.trace, "command 0x30\ndata 02\n") == NULL);
+    mock_bus_free(&mock);
+
+    // Only FR[2:0] is accepted; the dynamic-frame-rate bit and above are
+    // rejected before the bus is touched.
+    mock_bus_init(&mock);
+    hichi_epd_init(&panel, &mock.bus);
+    panel.pll = 0x08;
+    CHECK_EQ_INT(hichi_epd_update_cycle(&panel, frame), HICHI_EPD_ERR_ARG);
+    CHECK(mock.trace == NULL || mock.trace[0] == '\0');
+    mock_bus_free(&mock);
+}
+
 static void test_sleep_settle_delay(void)
 {
     // Vendor reference: >= 100 ms between power-off completion and deep sleep.
@@ -448,6 +473,7 @@ int main(int argc, char **argv)
     test_bus_error_releases_cs_and_stops();
     test_frame_cache();
     test_clock_restart_expires_record();
+    test_pll_override();
     test_sleep_settle_delay();
     if (check_failures != 0) {
         fprintf(stderr, "test_panel: %d check(s) failed\n", check_failures);

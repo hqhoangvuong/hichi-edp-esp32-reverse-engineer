@@ -55,6 +55,14 @@ esp_err_t hichi_display_update(const uint8_t *frame, size_t size,
 // HICHI_DISPLAY_REFRESHED.
 esp_err_t hichi_display_show(const uint8_t *frame, size_t size, bool *refreshed);
 
+// Diagnostic for the frame-rate experiment (reverse-engineering/
+// PANEL-RESEARCH.md, "Faster refresh"). One full stock update in which only
+// the PLL byte (0x30) is pll instead of 0x02; pll must be 0..7 (FR[2:0],
+// dynamic frame rate off). The frame record is invalidated, so the next
+// hichi_display_update() refreshes. Not for normal use: the panel's waveform
+// is tuned for 50 Hz.
+esp_err_t hichi_display_frame_rate_test(const uint8_t *frame, size_t size, uint8_t pll);
+
 // Runs a full baseline and six paced 40 x 40 region tests. The baseline must
 // have a white upper-right test region at x=240..279, y=32..71.
 esp_err_t hichi_display_benchmark(const uint8_t *frame, size_t size);

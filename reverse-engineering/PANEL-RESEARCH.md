@@ -11,8 +11,11 @@ None of these PDFs are committed. The Himax datasheet is marked confidential by 
 | HX | Himax HX8717-A datasheet, preliminary v01, 76 pages (`HX8717-A_DS_preliminary_v01_230417.pdf`) | Good Display, "IC Driver HX8717", [companyfile/1424](https://www.good-display.com/companyfile/1424.html) | `4f1f12654e00c3382b7bfe7e876061823e44a83186847020f1c22cb60ae0ac44` |
 | JD | JADARD JD79668AA datasheet v1.0.4, 81 pages | Good Display, [companyfile/1544](https://www.good-display.com/companyfile/1544.html) | `9faa1b6d738439526ca90c054e3bff8f1f96542561f362ce58efae7e11fc90b8` |
 | GDS | Good Display GDEY042F51 product specification rev 1.0, 2023-09-19 | [companyfile/1327](https://www.good-display.com/companyfile/1327.html), product page [506](https://www.good-display.com/product/506.html) | `adfa8528ffc94c62ddc3dad55bb13f4ac6d13dc35f4a18cb28e8a17a0763b602` |
-| GDC | Good Display Arduino sample `A32-GDEY042F51-20230921.rar` | [companyfile/1326](https://www.good-display.com/companyfile/1326.html) | not recorded |
+| GDC | Good Display Arduino sample `A32-GDEY042F51-20230921.rar` | [companyfile/1326](https://www.good-display.com/companyfile/1326.html) | `3f2bec7d80e684d2998601af7bcf1f086aa1cb125e19ced9ff60ff466c979087` |
 | GX | GxEPD2 1.6.5 `GxEPD2_420c_GDEY0420F51.h/.cpp` | [GitHub](https://github.com/ZinggJM/GxEPD2/blob/1.6.5/src/epd4c/GxEPD2_420c_GDEY0420F51.cpp) | git blob in `display-driver-findings.md` |
+| F52C | Good Display Arduino sample for GDEM042F52 (4.2" BWRY, "12s fast refresh", end of life), `A32-GDEM042F52-20240618.rar` (contains `A32-GDEM042F52-F-20250213`) | [companyfile/1541](https://www.good-display.com/companyfile/1541.html), product page [564](https://www.good-display.com/product/564.html) | `4c61976c7b75c4374a703fd22cf89ba19c9cdc81dfbf841d8cc8e4354d02e969` |
+| F52S | Good Display GDEM042F52 specification (mostly images) | [companyfile/1548](https://www.good-display.com/companyfile/1548.html) | `eb423c83b8d025e24e6aac32f64d44100dfbfc582f3afa3671299a9d73bf23ee` |
+| WSG | Waveshare 4.2" e-Paper (G) driver `EPD_4in2g.c` | [GitHub](https://github.com/waveshareteam/e-Paper/blob/master/E-paper_Separate_Program/4in2_e-Paper_G/RaspberryPi_JetsonNano/c/lib/e-Paper/EPD_4in2g.c), read 2026-12-01 | — |
 
 The GDS command-table pages (11–23) are images and were not read; register meanings below come from HX and JD.
 
@@ -84,3 +87,34 @@ The owner approved items 1–4 on 2026-11-30. Items 1–3 are implemented in `pr
 5. **Partial refresh is not useful on this panel.** The partial window only limits which RAM is written; the gates still scan the whole panel. GX also marks the panel without fast partial update. This explains the measured 21 s region updates. Keep full refresh.
 6. **Keep the stock register values.** The waveform lives in OTP and the init matches the vendor reference. Nothing in the datasheets suggests a better value for this panel. Never change VCOM (0x82), voltages (0x01) or the LUT source.
 7. **Always end with deep sleep.** GDC warns that leaving the panel out of deep sleep "may result in a reduced lifespan". The driver already hibernates after every update and stops on a BUSY timeout. A timeout currently leaves the panel powered until the next boot or a reset. That keeps the stock policy of sending nothing to a stuck panel, and is worth revisiting with the owner.
+
+## Faster refresh (research 2026-12-01)
+
+Question: can a full refresh be made shorter than the 21 s measured on this unit? No source was sent to the panel for this; it is desk research only.
+
+**Where the time goes.** On the owner's unit one update takes about 22.1 s from reset to deep sleep. About 21.0 s is BUSY during DRF (0x12), while the controller plays the waveform from OTP. Power-on, the two 30,000-byte streams at 4 MHz and power-off take about 0.5 s, and the post-sleep tail about 0.7 s (*hardware test*). Faster SPI would save about 70 ms, and partial refresh is no faster (item 5 above).
+
+**No fast mode for this panel family.** GDC has only `EPD_init()`, and GX has no fast mode (`full_refresh_time = 30000`, `hasFastPartialUpdate = false`). Both write PLL as `0xf7 & 0x02`, which clears the dynamic-frame-rate bit (*vendor sample + GX*).
+
+**The 12 s 4.2" four-colour panels are a different family.** F52C's normal `EPD_init()` shares almost nothing with the stock/GDC init: `4D 78`, `00 0F 29`, a 7-byte BTST, `30 08` (commented "frame go with waveform", that is the dynamic bit set) and `AE CF`, `B0 13`, `BD 07`, `BE FE`. WSG uses the same init for the Waveshare 4.2" (G). Its `EPD_init_Fast()` adds `E0 02`, `E6 5A` and `A5 00` (then waits for BUSY) after power-on, plus `B4 D0` and `B6 6F` (*vendor sample*). None of `4D`, `A5`, `AE`, `B0`, `B4`, `B6`, `BD`, `BE` or `E6` is in the HX or JD command lists; JD's `E0` is cascade-only and HX lists `E0` as reserved. The pattern looks like selecting a dedicated fast waveform in that panel's OTP by forcing a temperature value (*inference*). The owner's panel matches GDEY042F51 byte for byte instead, and its OTP content is undocumented ("OTP data/mapping address will be controlled by E Ink" in HX; "LUT Compress data" in JD's MTP map). Sending the F52 fast sequence would therefore be an unverified command to an unidentified controller (REV `06 01 01`), which AGENTS.md rules out.
+
+**No custom waveform.** LUT_EN=1 selects "LUT from register", but neither HX nor JD documents any command to load LUT registers (*datasheets*).
+
+**Documented knobs on this controller:**
+
+| Knob | Documented range | Expected effect | Caveat |
+|---|---|---|---|
+| PLL 0x30, FR[2:0] | 12.5, 25, **50 (stock)**, 65, 75, 85, 100, 120 Hz; identical table in HX and JD | If the OTP waveform is a fixed number of frames, refresh time scales with 50/rate: 65 Hz ≈ 16 s, 75 Hz ≈ 14 s, 100 Hz ≈ 10.5 s (*inference*) | Every drive phase gets shorter, so red and yellow are likely to come out paler and ghosting to rise. Untested on any 4-colour panel we found. Voltages and the waveform's own balance are unchanged |
+| TSE 0x41, TO[3:0] | HX: −8 to +7 °C in 1 °C steps; JD: −4 to +3.5 °C in 0.5 °C steps (+0.25 via TO[4]) | Shifts the temperature the controller uses to choose an OTP waveform; refresh time does depend on it (spec 28 s at 25 °C, measured 21 s with the on-chip sensor at about 30 °C) | The same byte means different offsets on the two candidate chips, and the OTP temperature ranges are unknown, so the effect is unpredictable. A waveform meant for a warmer panel under-drives a cooler one |
+
+**Conclusion.** No vendor-supported way to shorten the refresh exists for this panel. The only documented lever is the frame rate, with an image-quality cost that has to be measured.
+
+**Frame-rate experiment (*hardware test*, 2026-12-01, owner-approved).** [`prototype/frame_rate_test`](../prototype/frame_rate_test/README.md) showed the same test image at three rates. Only the 0x30 byte differed from the stock update:
+
+| PLL | Refresh BUSY | 50 Hz time × 50/rate |
+|---|---|---|
+| `0x03`, 65 Hz | 16,088 ms | 16.16 s |
+| `0x04`, 75 Hz | 13,946 ms | 14.01 s |
+| `0x02`, 50 Hz | 21,014 ms | — |
+
+The time scales with the frame period, which confirms the inference above: the OTP waveform is about 1,050 frames long at every tested rate. Power-on and power-off times were unchanged (108 ms; 154–160 ms). **Owner report:** the 75 Hz image looks the same as the 50 Hz image (*owner report*, visual comparison by eye, no instrument). 65 Hz was not reported separately. Limits: one unit, one refresh per rate, ambient about 30 °C (on-chip TSC). Behaviour at low temperature, where the waveform is longer and under-driving is more likely, and long-term effects are untested (*inference*). The driver default stays at the stock 50 Hz; making 75 Hz the default would be a deliberate deviation for `check_epd_trace.py`.

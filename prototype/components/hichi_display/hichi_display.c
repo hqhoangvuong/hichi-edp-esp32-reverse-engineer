@@ -32,8 +32,14 @@ enum { RECORD_BYTES = HICHI_FRAME_DIGEST_BYTES + 8 + 4 };
 static RTC_DATA_ATTR uint32_t s_clock_run;
 
 typedef struct {
+    bool benchmark;  // region benchmark after the full refresh
+    bool force;      // refresh even if unchanged; leave the record invalid
+    uint8_t pll;     // 0x30 value for this update
+} run_mode_t;
+
+typedef struct {
     nvs_handle_t nvs;
-    bool benchmark;
+    run_mode_t mode;
 } cache_ctx_t;
 
 static esp_err_t log_error(const char *what, esp_err_t error)
@@ -126,6 +132,8 @@ static int cache_store(void *ctx, const hichi_frame_record_t *record)
 
 static esp_err_t run_region_benchmark(hichi_epd_t *panel);
 
+static const run_mode_t STOCK_RUN = {.pll = HICHI_EPD_PLL_STOCK};
+
 static int panel_refresh(void *ctx, const uint8_t *frame)
 {
     const cache_ctx_t *cache = ctx;
@@ -136,8 +144,9 @@ static int panel_refresh(void *ctx, const uint8_t *frame)
     }
     hichi_epd_t panel;
     hichi_epd_init(&panel, &dev.bus);
+    panel.pll = cache->mode.pll;
     int epd = HICHI_EPD_OK;
-    if (cache->benchmark) {
+    if (cache->mode.benchmark) {
         epd = hichi_epd_begin(&panel);
         if (epd == HICHI_EPD_OK) {
             epd = hichi_epd_write_window(&panel, frame, HICHI_EPD_ROW_BYTES, 0, 0,
@@ -200,7 +209,7 @@ static esp_err_t run_region_benchmark(hichi_epd_t *panel)
     return ESP_OK;
 }
 
-static esp_err_t apply_frame(const uint8_t *frame, size_t size, bool benchmark,
+static esp_err_t apply_frame(const uint8_t *frame, size_t size, run_mode_t mode,
                              const hichi_display_options_t *options,
                              hichi_display_outcome_t *outcome)
 {
@@ -217,7 +226,7 @@ static esp_err_t apply_frame(const uint8_t *frame, size_t size, bool benchmark,
     if (result != ESP_OK) {
         return result;
     }
-    cache_ctx_t cache = {.benchmark = benchmark};
+    cache_ctx_t cache = {.mode = mode};
     result = log_error("nvs_open", nvs_open(CACHE_NAMESPACE, NVS_READWRITE, &cache.nvs));
     if (result != ESP_OK) {
         return result;
@@ -231,7 +240,7 @@ static esp_err_t apply_frame(const uint8_t *frame, size_t size, bool benchmark,
         .refresh = panel_refresh,
     };
     const hichi_frame_policy_t policy = {
-        .force = benchmark,
+        .force = mode.force,
         // System time keeps counting across deep sleep (RTC). It may restart
         // on any other reset, which starts a new clock run.
         .now_s = (int64_t)time(NULL),
@@ -261,7 +270,7 @@ esp_err_t hichi_display_update(const uint8_t *frame, size_t size,
                                const hichi_display_options_t *options,
                                hichi_display_outcome_t *outcome)
 {
-    return apply_frame(frame, size, false, options, outcome);
+    return apply_frame(frame, size, STOCK_RUN, options, outcome);
 }
 
 esp_err_t hichi_display_show(const uint8_t *frame, size_t size, bool *refreshed)
@@ -270,13 +279,26 @@ esp_err_t hichi_display_show(const uint8_t *frame, size_t size, bool *refreshed)
         return ESP_ERR_INVALID_ARG;
     }
     hichi_display_outcome_t outcome;
-    const esp_err_t result = apply_frame(frame, size, false, NULL, &outcome);
+    const esp_err_t result = apply_frame(frame, size, STOCK_RUN, NULL, &outcome);
     *refreshed = result == ESP_OK && outcome == HICHI_DISPLAY_REFRESHED;
     return result;
 }
 
+esp_err_t hichi_display_frame_rate_test(const uint8_t *frame, size_t size, uint8_t pll)
+{
+    if (pll > HICHI_EPD_PLL_MAX) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    ESP_LOGW(TAG, "Frame-rate experiment: PLL 0x%02x instead of stock 0x%02x", pll,
+             HICHI_EPD_PLL_STOCK);
+    const run_mode_t mode = {.force = true, .pll = pll};
+    hichi_display_outcome_t outcome;
+    return apply_frame(frame, size, mode, NULL, &outcome);
+}
+
 esp_err_t hichi_display_benchmark(const uint8_t *frame, size_t size)
 {
+    const run_mode_t mode = {.benchmark = true, .force = true, .pll = HICHI_EPD_PLL_STOCK};
     hichi_display_outcome_t outcome;
-    return apply_frame(frame, size, true, NULL, &outcome);
+    return apply_frame(frame, size, mode, NULL, &outcome);
 }
