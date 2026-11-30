@@ -7,7 +7,9 @@ Extract into your private project directory. Start with `HANDOFF.md`, then give 
 - `reverse-engineering/EVIDENCE.md`: reproducible binary evidence, hashes and Ghidra search anchors.
 - `reverse-engineering/DISPLAY-DRIVER.md`: first technical work package, capture procedure, expected outputs and test gate.
 - `reverse-engineering/display-driver-findings.md`, `function-map.md`, `display-init-sequence.json`: recovered stock e-paper protocol with Ghidra addresses, ordering, timing and confidence.
-- `prototype/`: ESP-IDF 6.1 projects for the ESP32-C3 — reusable `hichi_display` component and display test app, plus `counter/` and `sensors/` apps. Build instructions and hardware test records are in `prototype/README.md` and `prototype/sensors/README.md`.
+- `reverse-engineering/PANEL-RESEARCH.md`: init registers decoded from the HX8717/JD79668 datasheets and Good Display reference code; panel limits and driver recommendations.
+- `prototype/`: ESP-IDF 6.1 projects for the ESP32-C3. It contains the layered `hichi_display` driver, the `hichi_gfx` drawing and Vietnamese font library, the display test, counter, graphics demo, sensor and read-only controller-identification apps, and the `host_test/` suite (`make -C prototype/host_test test`). Build instructions and hardware test records are in `prototype/README.md` and `prototype/sensors/README.md`.
+- `tools/epd-preview.html`: offline page showing a 30,000-byte frame or a converted image exactly as the panel receives it, at 1:1, zoomed or real size.
 - `docs/superpowers/plans/`: implementation plans with completed steps.
 - `reverse-engineering/WEB-AND-APP.md`: recovered client-side contract, image format and observed behavior.
 - `tools/verify_firmware.py`: read-only verification script, Python standard library only.

@@ -1,181 +1,157 @@
-#include <stdint.h>
-#include <string.h>
-
-#include "driver/gpio.h"
-#include "driver/spi_master.h"
 #include "hichi_display.h"
-#include "esp_err.h"
-#include "esp_heap_caps.h"
+
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "epd_bus_esp32.h"
 #include "esp_log.h"
-#include "esp_timer.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
+#include "frame_update.h"
+#include "hichi_epd.h"
+#include "nvs.h"
 #include "nvs_flash.h"
 #include "sha/sha_core.h"
 
-enum {
-    BOARD_ENABLE = GPIO_NUM_3,
-    DISPLAY_SCK = GPIO_NUM_4,
-    DISPLAY_MOSI = GPIO_NUM_5,
-    DISPLAY_DC = GPIO_NUM_6,
-    DISPLAY_RESET = GPIO_NUM_7,
-    DISPLAY_BUSY = GPIO_NUM_8,
-    DISPLAY_CS = GPIO_NUM_10,
-    BUSY_TIMEOUT_US = 50000000,
-    DIGEST_BYTES = 32,
-};
-
-typedef struct {
-    uint8_t command;
-    uint8_t count;
-    uint8_t data[9];
-} register_write_t;
+_Static_assert((int)HICHI_DISPLAY_FRAME_BYTES == (int)HICHI_EPD_FRAME_BYTES, "frame size");
 
 static const char *const TAG = "hichi_display";
-static const char *const FRAME_KEY = "frame_sha256_v1";
+static const char *const CACHE_NAMESPACE = "hichi_epd";
+// v2 record: SHA-256 (32 bytes) + shown time (int64 seconds, little endian).
+static const char *const FRAME_KEY = "frame_v2";
+// v1 (digest only, no time) from the first prototype; erased on invalidation.
+static const char *const LEGACY_FRAME_KEY = "frame_sha256_v1";
 
-// Recovered from stock firmware at 0x420158e8.
-static const register_write_t init_registers[] = {
-    {0x00, 2, {0x0f, 0x09}},
-    {0x01, 6, {0x07, 0x00, 0x22, 0x78, 0x0a, 0x22}},
-    {0x03, 3, {0x10, 0x54, 0x44}},
-    {0x06, 3, {0x26, 0x26, 0x26}},
-    {0x30, 1, {0x02}},
-    {0x41, 1, {0x00}},
-    {0x50, 1, {0x37}},
-    {0x60, 2, {0x02, 0x02}},
-    {0x61, 4, {0x01, 0x90, 0x01, 0x2c}},
-    {0x65, 4, {0x00, 0x00, 0x00, 0x00}},
-    {0x82, 1, {0xad}},
-    {0xe7, 1, {0x1c}},
-    {0xe3, 1, {0x22}},
-    {0xe0, 1, {0x00}},
-    {0xe9, 1, {0x01}},
-};
+enum { RECORD_BYTES = HICHI_FRAME_DIGEST_BYTES + 8 };
 
-static void delay_ms(unsigned milliseconds)
+typedef struct {
+    nvs_handle_t nvs;
+    bool benchmark;
+} cache_ctx_t;
+
+static esp_err_t log_error(const char *what, esp_err_t error)
 {
-    const TickType_t ticks = (milliseconds + portTICK_PERIOD_MS - 1) / portTICK_PERIOD_MS;
-    // The first tick may arrive immediately after this call.
-    vTaskDelay(ticks + 1);
+    if (error != ESP_OK) {
+        ESP_LOGE(TAG, "%s: %s", what, esp_err_to_name(error));
+    }
+    return error;
 }
 
-static void reset_panel(unsigned high_before_ms, unsigned high_after_ms)
+static int cache_digest(void *ctx, const uint8_t *frame, uint8_t out[HICHI_FRAME_DIGEST_BYTES])
 {
-    gpio_set_level(DISPLAY_RESET, 1);
-    delay_ms(high_before_ms);
-    gpio_set_level(DISPLAY_RESET, 0);
-    delay_ms(2);
-    gpio_set_level(DISPLAY_RESET, 1);
-    delay_ms(high_after_ms);
+    (void)ctx;
+    esp_sha(SHA2_256, frame, HICHI_DISPLAY_FRAME_BYTES, out);
+    return ESP_OK;
 }
 
-static esp_err_t wait_ready(const char *phase)
+static int cache_load(void *ctx, hichi_frame_record_t *out, hichi_cache_state_t *state)
 {
-    delay_ms(1);
-    const int64_t start = esp_timer_get_time();
-    while (gpio_get_level(DISPLAY_BUSY) == 0) {
-        if (esp_timer_get_time() - start >= BUSY_TIMEOUT_US) {
-            ESP_LOGE(TAG, "%s: BUSY stayed low for 50 seconds", phase);
-            return ESP_ERR_TIMEOUT;
+    const cache_ctx_t *cache = ctx;
+    uint8_t blob[RECORD_BYTES];
+    size_t size = sizeof(blob);
+    const esp_err_t result = nvs_get_blob(cache->nvs, FRAME_KEY, blob, &size);
+    if (result == ESP_OK && size == RECORD_BYTES) {
+        memcpy(out->digest, blob, HICHI_FRAME_DIGEST_BYTES);
+        uint64_t time = 0;
+        for (int i = 7; i >= 0; --i) {
+            time = (time << 8) | blob[HICHI_FRAME_DIGEST_BYTES + i];
         }
-        delay_ms(1);
+        out->time_s = (int64_t)time;
+        *state = HICHI_CACHE_PRESENT;
+    } else if (result == ESP_ERR_NVS_NOT_FOUND) {
+        // A v1 record cannot prove its age; erase it before refreshing.
+        size_t legacy = 0;
+        *state = nvs_get_blob(cache->nvs, LEGACY_FRAME_KEY, NULL, &legacy) == ESP_OK
+                     ? HICHI_CACHE_INVALID : HICHI_CACHE_MISSING;
+    } else {
+        // Wrong size or unreadable: treat as stale and erase before refreshing.
+        *state = HICHI_CACHE_INVALID;
     }
-    ESP_LOGI(TAG, "%s: BUSY released after %lld ms", phase,
-             (long long)((esp_timer_get_time() - start) / 1000));
     return ESP_OK;
 }
 
-static esp_err_t transfer(spi_device_handle_t spi, int dc, const void *bytes, size_t count)
+static esp_err_t erase_key(nvs_handle_t nvs, const char *key)
 {
-    spi_transaction_t transaction = {
-        .length = count * 8,
-        .tx_buffer = bytes,
-    };
-    if (count == 1) {
-        transaction.flags = SPI_TRANS_USE_TXDATA;
-        transaction.tx_data[0] = *(const uint8_t *)bytes;
-    }
-
-    gpio_set_level(DISPLAY_DC, dc);
-    gpio_set_level(DISPLAY_CS, 0);
-    const esp_err_t result = spi_device_polling_transmit(spi, &transaction);
-    gpio_set_level(DISPLAY_CS, 1);
-    gpio_set_level(DISPLAY_DC, 1);
-    return result;
+    const esp_err_t result = nvs_erase_key(nvs, key);
+    return result == ESP_ERR_NVS_NOT_FOUND ? ESP_OK : result;
 }
 
-static esp_err_t write_register(spi_device_handle_t spi, register_write_t reg)
+static int cache_invalidate(void *ctx)
 {
-    esp_err_t result = transfer(spi, 0, &reg.command, 1);
-    for (unsigned i = 0; result == ESP_OK && i < reg.count; ++i) {
-        result = transfer(spi, 1, &reg.data[i], 1);
-    }
-    return result;
-}
-
-#define TRY(...) do { \
-    const esp_err_t error = (__VA_ARGS__); \
-    if (error != ESP_OK) { \
-        ESP_LOGE(TAG, "%s: %s", #__VA_ARGS__, esp_err_to_name(error)); \
-        return error; \
-    } \
-} while (0)
-
-static esp_err_t fill_white_ram(spi_device_handle_t spi)
-{
-    uint8_t *white = heap_caps_malloc(HICHI_DISPLAY_FRAME_BYTES, MALLOC_CAP_DMA);
-    if (white == NULL) {
-        return ESP_ERR_NO_MEM;
-    }
-    memset(white, 0x55, HICHI_DISPLAY_FRAME_BYTES);
-    esp_err_t result = write_register(spi, (register_write_t){0x10, 0, {0}});
+    const cache_ctx_t *cache = ctx;
+    esp_err_t result = erase_key(cache->nvs, FRAME_KEY);
     if (result == ESP_OK) {
-        result = transfer(spi, 1, white, HICHI_DISPLAY_FRAME_BYTES);
+        result = erase_key(cache->nvs, LEGACY_FRAME_KEY);
     }
-    heap_caps_free(white);
-    return result;
-}
-
-
-static esp_err_t set_window(spi_device_handle_t spi, unsigned x, unsigned y,
-                            unsigned width, unsigned height)
-{
-    const unsigned right = x + width - 1;
-    const unsigned bottom = y + height - 1;
-    const register_write_t window = {0x83, 9, {
-        x >> 8, x & 0xff, right >> 8, right & 0xff,
-        y >> 8, y & 0xff, bottom >> 8, bottom & 0xff, 1,
-    }};
-    return write_register(spi, window);
-}
-
-static esp_err_t write_init_registers(spi_device_handle_t spi)
-{
-    for (size_t i = 0; i < sizeof(init_registers) / sizeof(init_registers[0]); ++i) {
-        TRY(write_register(spi, init_registers[i]));
+    if (result == ESP_OK) {
+        result = nvs_commit(cache->nvs);
     }
-    return ESP_OK;
+    return log_error("invalidate frame cache", result);
 }
 
-static esp_err_t update_window(spi_device_handle_t spi, const uint8_t *pixels,
-                               unsigned x, unsigned y, unsigned width, unsigned height,
-                               bool partial, const char *phase)
+static int cache_store(void *ctx, const hichi_frame_record_t *record)
 {
-    TRY(set_window(spi, x, y, width, height));
-    TRY(write_register(spi, (register_write_t){0x10, 0, {0}}));
-    TRY(transfer(spi, 1, pixels, (width / 4) * height));
-    delay_ms(1);
-    TRY(set_window(spi, x, y, width, height));
-    TRY(write_register(spi, (register_write_t){0x50, 1, {partial ? 0x97 : 0x37}}));
-    TRY(write_register(spi, (register_write_t){0x12, 1, {0x00}}));
-    delay_ms(1);
-    return wait_ready(phase);
+    const cache_ctx_t *cache = ctx;
+    uint8_t blob[RECORD_BYTES];
+    memcpy(blob, record->digest, HICHI_FRAME_DIGEST_BYTES);
+    const uint64_t time = (uint64_t)record->time_s;
+    for (int i = 0; i < 8; ++i) {
+        blob[HICHI_FRAME_DIGEST_BYTES + i] = (uint8_t)(time >> (8 * i));
+    }
+    esp_err_t result = nvs_set_blob(cache->nvs, FRAME_KEY, blob, sizeof(blob));
+    if (result == ESP_OK) {
+        result = nvs_commit(cache->nvs);
+    }
+    return log_error("store frame cache", result);
 }
 
-static esp_err_t benchmark_regions(spi_device_handle_t spi)
+static esp_err_t run_region_benchmark(hichi_epd_t *panel);
+
+static int panel_refresh(void *ctx, const uint8_t *frame)
 {
-    enum { SIDE = 40, LEFT = 240, TOP = 32 };
+    const cache_ctx_t *cache = ctx;
+    hichi_epd_esp32_t dev;
+    esp_err_t result = log_error("open display bus", hichi_epd_esp32_open(&dev));
+    if (result != ESP_OK) {
+        return result;
+    }
+    hichi_epd_t panel;
+    hichi_epd_init(&panel, &dev.bus);
+    int epd = HICHI_EPD_OK;
+    if (cache->benchmark) {
+        epd = hichi_epd_begin(&panel);
+        if (epd == HICHI_EPD_OK) {
+            epd = hichi_epd_write_window(&panel, frame, HICHI_EPD_ROW_BYTES, 0, 0,
+                                         HICHI_EPD_WIDTH, HICHI_EPD_HEIGHT);
+        }
+        if (epd == HICHI_EPD_OK) {
+            epd = hichi_epd_refresh_full(&panel);
+        }
+        if (epd == HICHI_EPD_OK) {
+            result = run_region_benchmark(&panel);
+        }
+        if (epd == HICHI_EPD_OK && result == ESP_OK) {
+            epd = hichi_epd_hibernate(&panel);
+        }
+        if (epd == HICHI_EPD_OK && result == ESP_OK) {
+            hichi_epd_board_off(&panel);
+        }
+    } else {
+        epd = hichi_epd_update_cycle(&panel, frame);
+    }
+    if (epd != HICHI_EPD_OK) {
+        // Stop here. No further commands are sent to a panel in an unknown state.
+        ESP_LOGE(TAG, "Panel update stopped: %s", hichi_epd_err_name(epd));
+        result = hichi_epd_esp32_error(&dev, epd);
+    } else if (result == ESP_OK) {
+        ESP_LOGI(TAG, "Panel hibernated");
+    }
+    const esp_err_t close_result = log_error("close display bus", hichi_epd_esp32_close(&dev));
+    return result != ESP_OK ? result : close_result;
+}
+
+static esp_err_t run_region_benchmark(hichi_epd_t *panel)
+{
+    enum { SIDE = 40, LEFT = 240, TOP = 32, PAUSE_MS = 30000 };
     static const struct {
         uint8_t fill;
         const char *label;
@@ -190,154 +166,96 @@ static esp_err_t benchmark_regions(spi_device_handle_t spi)
     uint8_t pixels[(SIDE / 4) * SIDE];
     for (size_t i = 0; i < sizeof(steps) / sizeof(steps[0]); ++i) {
         ESP_LOGI(TAG, "Inspect the display. Next update in 30 seconds: %s", steps[i].label);
-        delay_ms(30000);
+        panel->bus->delay_ms(panel->bus->ctx, PAUSE_MS);
         memset(pixels, steps[i].fill, sizeof(pixels));
-        // Stock re-applies the register sequence after a refresh. The initial
-        // write and hibernate flags are clear while the benchmark stays powered.
-        TRY(write_init_registers(spi));
-        TRY(update_window(spi, pixels, LEFT, TOP, SIDE, SIDE, true, steps[i].label));
-    }
-    return ESP_OK;
-}
-
-static esp_err_t run_panel(spi_device_handle_t spi, const uint8_t *pixels, bool benchmark)
-{
-    reset_panel(10, 10);
-    reset_panel(20, 2);
-    TRY(wait_ready("reset"));
-    TRY(write_init_registers(spi));
-    TRY(write_register(spi, (register_write_t){0x04, 0, {0}}));
-    TRY(wait_ready("power on"));
-
-    delay_ms(1);
-    TRY(fill_white_ram(spi));
-    TRY(update_window(spi, pixels, 0, 0, HICHI_DISPLAY_WIDTH, HICHI_DISPLAY_HEIGHT,
-                      false, "full refresh"));
-    if (benchmark) {
-        TRY(benchmark_regions(spi));
-    }
-
-    TRY(write_register(spi, (register_write_t){0x02, 1, {0x00}}));
-    TRY(wait_ready("power off"));
-    TRY(write_register(spi, (register_write_t){0x07, 1, {0xa5}}));
-    delay_ms(100);
-    TRY(gpio_set_level(BOARD_ENABLE, 0));
-    delay_ms(500);
-    ESP_LOGI(TAG, "Panel hibernated");
-    return ESP_OK;
-}
-
-static esp_err_t setup_board(void)
-{
-    const gpio_config_t outputs = {
-        .pin_bit_mask = (1ULL << BOARD_ENABLE) | (1ULL << DISPLAY_CS) |
-                        (1ULL << DISPLAY_DC) | (1ULL << DISPLAY_RESET),
-        .mode = GPIO_MODE_OUTPUT,
-    };
-    const gpio_config_t busy_input = {
-        .pin_bit_mask = 1ULL << DISPLAY_BUSY,
-        .mode = GPIO_MODE_INPUT,
-    };
-    TRY(gpio_set_level(DISPLAY_CS, 1));
-    TRY(gpio_set_level(DISPLAY_DC, 1));
-    TRY(gpio_set_level(DISPLAY_RESET, 1));
-    TRY(gpio_config(&outputs));
-    TRY(gpio_config(&busy_input));
-    TRY(gpio_set_level(BOARD_ENABLE, 1));
-    delay_ms(100);
-    return ESP_OK;
-}
-
-static esp_err_t refresh_display(const uint8_t *pixels, bool benchmark)
-{
-    const spi_bus_config_t bus = {
-        .mosi_io_num = DISPLAY_MOSI,
-        .miso_io_num = -1,
-        .sclk_io_num = DISPLAY_SCK,
-        .quadwp_io_num = -1,
-        .quadhd_io_num = -1,
-        .data4_io_num = -1,
-        .data5_io_num = -1,
-        .data6_io_num = -1,
-        .data7_io_num = -1,
-        .max_transfer_sz = HICHI_DISPLAY_FRAME_BYTES,
-    };
-    const spi_device_interface_config_t device = {
-        .mode = 0,
-        .clock_speed_hz = 4 * 1000 * 1000,
-        .spics_io_num = -1,
-        .queue_size = 1,
-    };
-    TRY(spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO));
-    spi_device_handle_t spi;
-    esp_err_t result = spi_bus_add_device(SPI2_HOST, &device, &spi);
-    if (result == ESP_OK) {
-        result = setup_board();
-        if (result == ESP_OK) {
-            result = run_panel(spi, pixels, benchmark);
+        int epd = hichi_epd_write_window(panel, pixels, SIDE / 4, LEFT, TOP, SIDE, SIDE);
+        if (epd == HICHI_EPD_OK) {
+            epd = hichi_epd_refresh_window(panel, LEFT, TOP, SIDE, SIDE);
         }
-        const esp_err_t remove_result = spi_bus_remove_device(spi);
-        if (result == ESP_OK) {
-            result = remove_result;
+        if (epd != HICHI_EPD_OK) {
+            ESP_LOGE(TAG, "%s: %s", steps[i].label, hichi_epd_err_name(epd));
+            return epd == HICHI_EPD_ERR_TIMEOUT ? ESP_ERR_TIMEOUT : ESP_FAIL;
         }
     }
-    const esp_err_t free_result = spi_bus_free(SPI2_HOST);
-    return result == ESP_OK ? free_result : result;
-}
-
-static esp_err_t update_frame(nvs_handle_t cache, const uint8_t *pixels,
-                              bool benchmark, bool *refreshed)
-{
-    uint8_t digest[DIGEST_BYTES];
-    uint8_t previous[DIGEST_BYTES];
-    size_t previous_size = sizeof(previous);
-    const esp_err_t lookup = nvs_get_blob(cache, FRAME_KEY, previous, &previous_size);
-    if (!benchmark) {
-        esp_sha(SHA2_256, pixels, HICHI_DISPLAY_FRAME_BYTES, digest);
-        if (lookup == ESP_OK && previous_size == sizeof(previous) &&
-            memcmp(digest, previous, sizeof(digest)) == 0) {
-            return ESP_OK;
-        }
-    }
-
-    if (lookup != ESP_ERR_NVS_NOT_FOUND) {
-        // Persist invalidation before touching the panel. If power is lost,
-        // the next boot must refresh even if its desired frame is the old one.
-        TRY(nvs_erase_key(cache, FRAME_KEY));
-        TRY(nvs_commit(cache));
-    }
-    if (benchmark) {
-        // The final image differs from the baseline. Leave the cache invalid.
-        return refresh_display(pixels, true);
-    }
-    TRY(refresh_display(pixels, false));
-    TRY(nvs_set_blob(cache, FRAME_KEY, digest, sizeof(digest)));
-    TRY(nvs_commit(cache));
-    *refreshed = true;
     return ESP_OK;
 }
 
-static esp_err_t apply_frame(const uint8_t *pixels, size_t size, bool benchmark, bool *refreshed)
+static esp_err_t apply_frame(const uint8_t *frame, size_t size, bool benchmark,
+                             const hichi_display_options_t *options,
+                             hichi_display_outcome_t *outcome)
 {
-    if (pixels == NULL || size != HICHI_DISPLAY_FRAME_BYTES || refreshed == NULL) {
+    if (frame == NULL || size != HICHI_DISPLAY_FRAME_BYTES || outcome == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
-    *refreshed = false;
-    TRY(nvs_flash_init());
-    nvs_handle_t cache;
-    TRY(nvs_open("hichi_epd", NVS_READWRITE, &cache));
-    const esp_err_t result = update_frame(cache, pixels, benchmark, refreshed);
-    nvs_close(cache);
+    *outcome = HICHI_DISPLAY_UNCHANGED;
+    const hichi_display_options_t defaults = {0};
+    if (options == NULL) {
+        options = &defaults;
+    }
+    // Never erase NVS here: it holds the device's provisioning data.
+    esp_err_t result = log_error("nvs_flash_init", nvs_flash_init());
+    if (result != ESP_OK) {
+        return result;
+    }
+    cache_ctx_t cache = {.benchmark = benchmark};
+    result = log_error("nvs_open", nvs_open(CACHE_NAMESPACE, NVS_READWRITE, &cache.nvs));
+    if (result != ESP_OK) {
+        return result;
+    }
+    const hichi_frame_update_ops_t ops = {
+        .ctx = &cache,
+        .digest = cache_digest,
+        .load = cache_load,
+        .invalidate = cache_invalidate,
+        .store = cache_store,
+        .refresh = panel_refresh,
+    };
+    const hichi_frame_policy_t policy = {
+        .force = benchmark,
+        // System time keeps counting across deep sleep (RTC); it restarts on
+        // power loss or a full reset, which the policy treats as expired.
+        .now_s = (int64_t)time(NULL),
+        .max_age_s = options->max_age_s != 0 ? options->max_age_s : HICHI_DISPLAY_DEFAULT_MAX_AGE_S,
+        .temperature_known = options->temperature_known,
+        .temperature_c = options->temperature_c,
+    };
+    hichi_frame_outcome_t frame_outcome;
+    result = hichi_frame_update(&ops, frame, &policy, &frame_outcome);
+    nvs_close(cache.nvs);
+    if (result == ESP_OK) {
+        *outcome = frame_outcome == HICHI_FRAME_REFRESHED ? HICHI_DISPLAY_REFRESHED
+                 : frame_outcome == HICHI_FRAME_DEFERRED_TEMPERATURE
+                     ? HICHI_DISPLAY_DEFERRED_TEMPERATURE
+                     : HICHI_DISPLAY_UNCHANGED;
+        if (*outcome == HICHI_DISPLAY_DEFERRED_TEMPERATURE) {
+            const int tenths = (int)(options->temperature_c * 10.0f);
+            ESP_LOGW(TAG, "Refresh deferred: %d.%d C is outside the panel's %d..%d C range",
+                     tenths / 10, abs(tenths % 10), HICHI_PANEL_MIN_C, HICHI_PANEL_MAX_C);
+        }
+    }
     return result;
 }
 
-esp_err_t hichi_display_show(const uint8_t *pixels, size_t size, bool *refreshed)
+esp_err_t hichi_display_update(const uint8_t *frame, size_t size,
+                               const hichi_display_options_t *options,
+                               hichi_display_outcome_t *outcome)
 {
-    return apply_frame(pixels, size, false, refreshed);
+    return apply_frame(frame, size, false, options, outcome);
 }
 
-esp_err_t hichi_display_benchmark(const uint8_t *pixels, size_t size)
+esp_err_t hichi_display_show(const uint8_t *frame, size_t size, bool *refreshed)
 {
-    bool unused;
-    return apply_frame(pixels, size, true, &unused);
+    if (refreshed == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    hichi_display_outcome_t outcome;
+    const esp_err_t result = apply_frame(frame, size, false, NULL, &outcome);
+    *refreshed = result == ESP_OK && outcome == HICHI_DISPLAY_REFRESHED;
+    return result;
+}
+
+esp_err_t hichi_display_benchmark(const uint8_t *frame, size_t size)
+{
+    hichi_display_outcome_t outcome;
+    return apply_frame(frame, size, true, NULL, &outcome);
 }

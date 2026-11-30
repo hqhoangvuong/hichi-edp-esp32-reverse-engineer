@@ -1,12 +1,58 @@
 # ESP32-C3 display prototype
 
-This ESP-IDF 6.1 project exercises the reusable [Hichi display component](components/hichi_display/include/hichi_display.h). Call `hichi_display_show(frame, size, &refreshed)` from a single task with SPI2 available. It accepts exactly 30,000 bytes in row-major order, with four 2-bit indices per byte, leftmost pixel first. The indices are black, white, yellow, and red. The demo builds the [four-color pattern](../reverse-engineering/display-test-pattern.png) with a black square in the upper-right quadrant.
+This ESP-IDF 6.1 project exercises the reusable [Hichi display component](components/hichi_display/include/hichi_display.h). Call `hichi_display_update(frame, size, &options, &outcome)`, or the simpler `hichi_display_show(frame, size, &refreshed)`, from a single task with SPI2 available. It accepts exactly 30,000 bytes in row-major order, with four 2-bit indices per byte, leftmost pixel first. The indices are black, white, yellow, and red. The demo builds the [four-color pattern](../reverse-engineering/display-test-pattern.png) with a black square in the upper-right quadrant.
 
-If the packed frame matches the SHA-256 digest saved after the last successful update, the demo logs `Frame unchanged. Skipped panel refresh.` and leaves the panel untouched. Otherwise the component initializes the panel, fills display RAM white, writes the prepared frame, refreshes once, powers off the panel and sends its hibernate command. The ESP32 remains awake so the serial log is available.
+If the packed frame matches the SHA-256 digest saved after the last successful update, and that update is less than 24 hours old, the demo logs `Frame unchanged. Skipped panel refresh.` and leaves the panel untouched. Otherwise the component initializes the panel, fills display RAM white, writes the prepared frame, refreshes once, powers off the panel, waits 100 ms and sends its hibernate command. The ESP32 remains awake so the serial log is available.
 
-The digest lives in the prototype's `hichi_epd` NVS namespace. A changed frame invalidates the previous record before the panel is enabled. The digest is saved only after a successful refresh and shutdown. The prototype stops and logs NVS errors without erasing the partition.
+Panel care, from the [panel research](../reverse-engineering/PANEL-RESEARCH.md):
 
-The pinout and command sequence come from the [stock firmware analysis](../reverse-engineering/display-driver-findings.md). The prototype drives GPIO3 as the stock firmware does. Its board-level function is still unverified. ESP-IDF uses a DMA transfer for each 30,000-byte payload and scheduler-rounded delays for the reset and BUSY polling. The 50-second BUSY timeout aborts the test without issuing later panel commands.
+- **24-hour refresh.** The panel spec asks for a refresh at least every 24 hours. The age uses `time()`, which keeps counting through deep sleep. If the clock has gone backwards (power loss, full reset or the time being set back), the age is unknown and the frame is refreshed. After a reflash or USB reset the clock usually restarts, so the first update refreshes even if the frame is unchanged. `options.max_age_s` overrides the 24 hours.
+- **Temperature gate.** If the caller sets `options.temperature_known` and `temperature_c` is outside the rated 0–40 °C, the outcome is `HICHI_DISPLAY_DEFERRED_TEMPERATURE` and neither the panel nor the record is touched. Without a temperature, which is the case for `hichi_display_show()` and the current apps, no gate applies. The board NTC reading is still uncalibrated.
+- **100 ms settle.** After power off, the driver waits 100 ms before deep sleep, as Good Display's reference code requires. The stock firmware does not wait. `tools/check_epd_trace.py` lists this as a cited deviation.
+
+The record lives in the prototype's `hichi_epd` NVS namespace under key `frame_v2`: 32 bytes of SHA-256 plus an 8-byte time. A digest-only `frame_sha256_v1` record from the first prototype cannot prove its age, so it is erased and the frame refreshed. A changed frame invalidates the previous record before the panel is enabled. The record is saved only after a successful refresh and shutdown. The prototype stops and logs NVS errors without erasing the partition.
+
+The pinout and command sequence come from the [stock firmware analysis](../reverse-engineering/display-driver-findings.md). The prototype drives GPIO3 as the stock firmware does. Its board-level function is still unverified. Frame data is streamed through a 4 KiB DMA bounce buffer with CS held low, and delays are scheduler-rounded. The 50-second BUSY timeout aborts the update without issuing later panel commands.
+
+## Driver layout
+
+| Layer | File | Depends on |
+|---|---|---|
+| Panel protocol: commands, data, delays, BUSY waits, stock state flags | [`epd_panel.c`](components/hichi_display/epd_panel.c), API in [`hichi_epd.h`](components/hichi_display/include/hichi_epd.h) | `hichi_epd_bus_t` callbacks only |
+| Frame-cache decision (skip identical frame, invalidate before refresh) | [`frame_update.c`](components/hichi_display/frame_update.c) | callbacks only |
+| ESP32-C3 bus: GPIO, SPI2 at 4 MHz mode 0, software CS | [`epd_bus_esp32.c`](components/hichi_display/epd_bus_esp32.c) | ESP-IDF |
+| Public entry points, NVS digest, region benchmark | [`hichi_display.c`](components/hichi_display/hichi_display.c) | ESP-IDF |
+
+The two plain-C layers carry all protocol decisions and are tested on a host. `hichi_epd_update_cycle()` is the stock cold-boot sequence. Lower-level calls (`hichi_epd_write_window`, `hichi_epd_refresh_window`, `hichi_epd_hibernate`) mirror the stock flags: a write after hibernation resets first, and registers are re-sent after every refresh.
+
+[`components/hichi_gfx`](components/hichi_gfx/include/hichi_gfx.h) draws into the same 30,000-byte frame: pixels, lines, rectangles, circles, rounded rectangles, 1-bit and 2-bit bitmaps, clipping, and UTF-8 text. The bundled Noto Sans bitmap fonts (14, 20 and bold 28 px with full Vietnamese, plus bold 72 px digits) are generated by [`tools/gen_fonts.py`](../tools/gen_fonts.py) and licensed under the [SIL OFL 1.1](components/hichi_gfx/fonts/OFL.txt). Combining marks are composed, so NFC and NFD text render identically. [`gfx_demo`](gfx_demo/main/demo_screen.c) draws a sample weather and calendar screen.
+
+## Host tests and preview
+
+The host tests need gcc, Python 3 and Node.js, but not ESP-IDF:
+
+```sh
+make -C prototype/host_test test
+```
+
+- `test_panel` drives the panel layer through a recording mock bus. [`tools/check_epd_trace.py`](../tools/check_epd_trace.py) compares the recorded cold-boot trace line by line with [`display-init-sequence.json`](../reverse-engineering/display-init-sequence.json). The trace covers 72 events and 24 commands, including the one documented deviation. The test also covers the cache's age and temperature rules, the 100 ms settle, the wake-after-hibernate reset, the re-init without reset, the partial flag, the BUSY timeout stop, argument rejection and the release of CS after a bus error at every call.
+- `test_esp32_layer` compiles the real ESP32 layer against [`idf_stub/`](host_test/idf_stub/README.md) and runs it on `fake_idf.c`. The fake records CS/DC framing at pin level and checks the SPI settings, CS/DC hygiene, cache skip, migration from the v1 record, 24-hour expiry, clock restarts, the temperature gate, timeout cleanup and the same evidence trace.
+- `test_controller_id` runs [`controller_id`](controller_id/README.md) against a pin-level controller model in both read framings.
+- `test_gfx` covers packing vectors, randomized rectangles against a reference model, extreme coordinates, circles, bitmaps, UTF-8 errors and Vietnamese composition.
+- `tools/test_epd_preview.mjs` tests the codec inside the preview page. It checks that the page reproduces the C-rendered test pattern byte for byte.
+
+`make -C prototype/host_test demo` writes `build/demo_screen.bin` and `build/test_pattern.bin`. Open [`tools/epd-preview.html`](../tools/epd-preview.html) in a browser and drop one of the files to see exactly what the panel will receive. The page shows the frame at 1:1 device pixels, magnified, or at real physical size after calibration. It can use the photo-sampled panel colours or ideal colours. It also converts images to frames with stock-style cropping and dithering, and exports `.bin`, C headers and PNG previews.
+
+### Parity with the hardware-tested prototype
+
+The old single-file prototype at commit `dd8a685` produced the hardware results below. It was compiled against the same `fake_idf.c`. Before the panel-care changes, its pin-level trace for `hichi_display_show()` was identical to the layered driver's trace: 71 events with the same commands, data, stream lengths, fills, RESET/GPIO3 levels and delays. The differences now are:
+
+- A 100 ms delay before `0x07 0xA5`, taken from the vendor reference.
+
+- The 30,000-byte streams are sent as 4 KiB SPI transactions inside one CS-low window instead of one 30,000-byte transaction. Stock sends these streams one byte at a time, so the gaps are within observed behaviour. Wire timing has not been captured.
+- The region benchmark adds a 1 ms delay before each region window. It follows the start of the stock `ram_write` sequence, which the old benchmark omitted.
+
+**The layered driver has not been run on hardware yet.** Repeat the acceptance below with owner approval before relying on it.
 
 ## Build on Windows
 
@@ -21,7 +67,18 @@ idf.py --no-ccache -D HICHI_REGION_BENCHMARK=OFF build
 
 The target is ESP32-C3 with 4 MiB flash. The application image is `build/hichi_display_prototype.bin` inside the prototype directory. The local toolchain uses ESP-IDF v6.1, RISC-V GCC 15.2.0, and esptool 5.3.1.
 
+The graphics demo is a separate project built the same way from `prototype/gfx_demo` (`idf.py --no-ccache build`, image `build/hichi_gfx_demo.bin`). It renders the same frame as `host_test/build/demo_screen.bin`.
+
+To regenerate fonts after changing `FONTS` or `CHARSETS` in the generator, run the following command. Pillow and fontTools are pinned in [`tools/requirements-fonts.txt`](../tools/requirements-fonts.txt).
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r tools/requirements-fonts.txt
+.venv/bin/python tools/gen_fonts.py --font-dir /usr/share/fonts/noto
+```
+
 ## Spare-hardware acceptance
+
+The records in this and the following sections were made with the pre-refactor single-file driver.
 
 Review panel compatibility and obtain owner approval before flashing equivalent spare hardware. On the spare, a passing test shows the [same layout as the stock result](../reverse-engineering/display-test-pattern-result.jpg). Check the serial log for BUSY release after reset, power-on, refresh and power-off, then the hibernate completion message. The message confirms that the hibernate command was sent. An independent measurement is needed to confirm panel sleep current.
 

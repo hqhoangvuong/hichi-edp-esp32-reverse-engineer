@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hichi EPD Preview</title>
+<style>
+  :root {
+    --bg: #ecebe8;
+    --surface: #ffffff;
+    --surface-2: #f5f4f1;
+    --text: #1d1c1a;
+    --muted: #6b6862;
+    --line: #d9d6d0;
+    --accent: #8a1b22;
+    --accent-text: #ffffff;
+    --focus: #2f6fdf;
+    --bezel: #f1efea;
+    --bezel-edge: #d3cfc7;
+    --warn-bg: #fff4d6;
+    --warn-text: #5c4300;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1b1b1a;
+      --surface: #262624;
+      --surface-2: #2e2d2b;
+      --text: #ecebe8;
+      --muted: #a3a09a;
+      --line: #3b3a37;
+      --accent: #e0636b;
+      --accent-text: #1b1b1a;
+      --focus: #7aa7ff;
+      --bezel: #e9e6e0;
+      --bezel-edge: #b9b4aa;
+      --warn-bg: #3d3216;
+      --warn-text: #f3dc9b;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1b1b1a;
+    --surface: #262624;
+    --surface-2: #2e2d2b;
+    --text: #ecebe8;
+    --muted: #a3a09a;
+    --line: #3b3a37;
+    --accent: #e0636b;
+    --accent-text: #1b1b1a;
+    --focus: #7aa7ff;
+    --bezel: #e9e6e0;
+    --bezel-edge: #b9b4aa;
+    --warn-bg: #3d3216;
+    --warn-text: #f3dc9b;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  code { overflow-wrap: anywhere; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    padding: 16px 20px 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+  }
+  header h1 { margin: 0; font-size: 18px; font-weight: 650; }
+  header p { margin: 0; color: var(--muted); }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(260px, 320px) 1fr;
+    gap: 16px;
+    padding: 8px 20px 24px;
+    align-items: start;
+  }
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .controls { display: grid; gap: 14px; }
+  fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+  legend {
+    padding: 0; margin-bottom: 6px;
+    font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--muted);
+  }
+  label { display: grid; gap: 4px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .row > * { flex: 1 1 auto; }
+  select, input[type="number"], input[type="text"] {
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .range-label { display: flex; justify-content: space-between; color: var(--muted); }
+  .range-label output { color: var(--text); font-variant-numeric: tabular-nums; }
+  .check { display: flex; gap: 8px; align-items: center; }
+  .check input { accent-color: var(--accent); }
+  button {
+    padding: 7px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .drop {
+    border: 1.5px dashed var(--line);
+    border-radius: 8px;
+    padding: 14px;
+    text-align: center;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .drop.over { border-color: var(--accent); color: var(--text); }
+  .drop strong { color: var(--text); }
+  .note { color: var(--muted); font-size: 12.5px; margin: 0; }
+  .warn { background: var(--warn-bg); color: var(--warn-text); border-radius: 6px; padding: 8px 10px; font-size: 13px; margin: 0; }
+  .stage { display: grid; gap: 12px; min-width: 0; }
+  .viewbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: transparent; padding: 6px 10px; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+  .scroller { overflow: auto; padding: 20px 4px; background: #7b7975; border-radius: 10px; }
+  .device {
+    width: max-content;
+    margin: 0 auto;
+    padding: 22px 24px;
+    border-radius: 18px;
+    background: var(--bezel);
+    box-shadow: inset 0 0 0 1px var(--bezel-edge), 0 6px 18px rgba(0,0,0,.25);
+  }
+  .device.bare { padding: 0; background: none; box-shadow: none; border-radius: 0; }
+  .screens { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  .screens figure { margin: 0; display: grid; gap: 6px; justify-items: center; }
+  .screens figcaption { font-size: 12px; color: #3a3935; }
+  .device.bare figcaption { color: #f1f0ec; }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  #view { box-shadow: 0 0 0 1px rgba(0,0,0,.25); cursor: crosshair; }
+  .readout { font: 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); min-height: 1.4em; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+  .stat { display: flex; gap: 8px; align-items: center; background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
+  .swatch { width: 18px; height: 18px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); flex: none; }
+  .stat b { font-variant-numeric: tabular-nums; }
+  .meta { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); word-break: break-all; }
+  .card-cal { margin-top: 6px; border: 2px solid var(--accent); border-radius: 3mm; }
+  details summary { cursor: pointer; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hichi EPD Preview</h1>
+  <p>400 × 300 · 4 colours · the exact 30,000-byte frame <code>hichi_display_show()</code> sends</p>
+</header>
+
+<main class="layout">
+  <aside class="panel controls" aria-label="Controls">
+    <fieldset>
+      <legend>Source</legend>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-describedby="drop-help">
+        <strong>Drop an image or a .bin frame</strong><br>or click to choose · paste also works
+      </div>
+      <input type="file" id="file" accept="image/*,.bin,application/octet-stream" hidden>
+      <p class="note" id="drop-help">A .bin must be exactly 30,000 bytes (e.g. <code>prototype/host_test/build/demo_screen.bin</code>). It is shown byte-for-byte; image controls are disabled for frames.</p>
+      <p class="note" id="source-info">No source loaded. Showing the stock test pattern.</p>
+    </fieldset>
+
+    <fieldset id="image-controls">
+      <legend>Image to frame</legend>
+      <div class="row">
+        <label>Fit
+          <select id="fit">
+            <option value="cover">Crop to 4:3 (stock)</option>
+            <option value="contain">Fit, white borders</option>
+            <option value="stretch">Stretch</option>
+          </select>
+        </label>
+        <label>Rotate
+          <select id="rotate">
+            <option value="0">0°</option>
+            <option value="90">90°</option>
+            <option value="180">180°</option>
+            <option value="270">270°</option>
+          </select>
+        </label>
+      </div>
+      <label>Dithering
+        <select id="dither">
+          <option value="none">None (nearest colour)</option>
+          <option value="floyd" selected>Floyd–Steinberg</option>
+          <option value="atkinson">Atkinson</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="serpentine"> Serpentine scan</label>
+      <label>Match colours against
+        <select id="match">
+          <option value="ideal">Stock palette (pure RGB, like the stock uploader)</option>
+          <option value="panel">Panel palette (photo-sampled, more realistic)</option>
+        </select>
+      </label>
+      <label>
+        <span class="range-label">Brightness <output id="brightness-out">0</output></span>
+        <input type="range" id="brightness" min="-100" max="100" value="0">
+      </label>
+      <label>
+        <span class="range-label">Contrast <output id="contrast-out">0</output></span>
+        <input type="range" id="contrast" min="-100" max="100" value="0">
+      </label>
+      <label>
+        <span class="range-label">Saturation <output id="saturation-out">0</output></span>
+        <input type="range" id="saturation" min="-100" max="100" value="0">
+      </label>
+      <button type="button" id="reset-adjust">Reset adjustments</button>
+      <p class="note" id="stock-note"></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Export</legend>
+      <label>C array name
+        <input type="text" id="cname" value="hichi_frame" spellcheck="false" autocomplete="off">
+      </label>
+      <div class="row">
+        <button type="button" class="primary" id="save-bin">Frame .bin</button>
+        <button type="button" id="save-h">C header</button>
+        <button type="button" id="save-png">Preview PNG</button>
+      </div>
+      <p class="note">.bin uploads to the stock firmware (<code>/upload_img</code>, field <code>image</code>) or feeds <code>hichi_display_show()</code>; the header holds the same bytes.</p>
+    </fieldset>
+  </aside>
+
+  <section class="stage" aria-label="Preview">
+    <div class="panel viewbar">
+      <div class="seg" role="group" aria-label="Scale">
+        <button type="button" data-scale="1" aria-pressed="true" title="One panel pixel per screen device pixel">1:1 pixels</button>
+        <button type="button" data-scale="2" aria-pressed="false">2×</button>
+        <button type="button" data-scale="3" aria-pressed="false">3×</button>
+        <button type="button" data-scale="5" aria-pressed="false">5×</button>
+        <button type="button" data-scale="phys" aria-pressed="false" title="Nominal 4.2-inch active area at your calibrated screen density">Real size</button>
+      </div>
+      <div class="seg" role="group" aria-label="Colours">
+        <button type="button" data-colours="panel" aria-pressed="true" title="Colours sampled from a photo of the real panel">Panel colours</button>
+        <button type="button" data-colours="ideal" aria-pressed="false" title="Pure RGB palette indices">Ideal colours</button>
+      </div>
+      <label class="check"><input type="checkbox" id="bezel" checked> Bezel</label>
+      <label class="check"><input type="checkbox" id="compare"> Show source</label>
+      <label class="check"><input type="checkbox" id="grid" checked> Pixel grid ≥ 5×</label>
+    </div>
+
+    <div class="scroller">
+      <div class="device" id="device">
+        <div class="screens">
+          <figure><canvas id="view" width="400" height="300" aria-label="Panel preview"></canvas><figcaption id="view-cap">Panel</figcaption></figure>
+          <figure id="source-fig" hidden><canvas id="source-view" width="400" height="300" aria-label="Source after fit"></canvas><figcaption>Source after fit and adjustments</figcaption></figure>
+        </div>
+      </div>
+    </div>
+
+    <div class="readout" id="readout" aria-live="polite">Hover the panel to inspect a pixel.</div>
+
+    <div class="panel" id="phys-panel" hidden>
+      <fieldset>
+        <legend>Real-size calibration</legend>
+        <label>
+          <span class="range-label">Screen density <output id="ppi-out"></output></span>
+          <input type="range" id="ppi" min="70" max="600" step="0.5">
+        </label>
+        <details open>
+          <summary>Hold a bank card (85.60 × 53.98 mm) against the screen and move the slider until it matches this outline.</summary>
+          <div class="card-cal" id="card"></div>
+        </details>
+        <p class="note">Panel active area is 84.8 × 63.6 mm (0.212 mm pitch), taken from the GDEY042F51 reference spec. The owner's HINK-E042A11 is assumed to match but has no datasheet. The value is stored in this browser only.</p>
+      </fieldset>
+    </div>
+
+    <div class="panel">
+      <div class="stats" id="stats"></div>
+      <p class="meta" id="meta"></p>
+      <p class="warn" id="error" hidden></p>
+    </div>
+
+    <p class="note">Frame format: row-major, 100 bytes per row, four 2-bit pixels per byte, leftmost pixel in bits 7:6; black 0, white 1, yellow 2, red 3. Panel colours are medians from <code>reverse-engineering/display-test-pattern-result.jpg</code> scaled so the white bezel reads 255. That photo is uncalibrated, so treat them as an approximation of the real panel. Dither kernels use the standard definitions; the stock uploader's exact rounding has not been compared.</p>
+  </section>
+</main>
+
+<script id="epd-codec">
+// Pure frame codec shared with tools/test_epd_preview.mjs. No DOM access.
+const EPD = (() => {
+  const WIDTH = 400, HEIGHT = 300, ROW_BYTES = 100, FRAME_BYTES = 30000, PIXELS = WIDTH * HEIGHT;
+  const NAMES = ['black', 'white', 'yellow', 'red'];
+  const PALETTES = {
+    // Web/storage palette of the stock uploader.
+    ideal: [[0, 0, 0], [255, 255, 255], [255, 255, 0], [255, 0, 0]],
+    // Medians of the photographed stock test pattern, x 255/217 (white bezel).
+    panel: [[29, 25, 28], [202, 202, 195], [233, 150, 5], [136, 20, 27]],
+  };
+  const KERNELS = {
+    none: [],
+    floyd: [[1, 0, 7 / 16], [-1, 1, 3 / 16], [0, 1, 5 / 16], [1, 1, 1 / 16]],
+    atkinson: [[1, 0, 1 / 8], [2, 0, 1 / 8], [-1, 1, 1 / 8], [0, 1, 1 / 8], [1, 1, 1 / 8], [0, 2, 1 / 8]],
+  };
+
+  function pack(indices) {
+    if (indices.length !== PIXELS) throw new Error(`expected ${PIXELS} pixels`);
+    const out = new Uint8Array(FRAME_BYTES);
+    for (let y = 0; y < HEIGHT; y++) {
+      for (let x = 0; x < WIDTH; x++) {
+        const index = indices[y * WIDTH + x];
+        if (index > 3) throw new Error(`invalid index ${index} at ${x},${y}`);
+        out[y * ROW_BYTES + (x >> 2)] |= index << (6 - ((x & 3) << 1));
+      }
+    }
+    return out;
+  }
+
+  function unpack(bytes) {
+    if (bytes.length !== FRAME_BYTES) throw new Error(`frame must be ${FRAME_BYTES} bytes, got ${bytes.length}`);
+    const out = new Uint8Array(PIXELS);
+    for (let i = 0; i < PIXELS; i++) {
+      out[i] = (bytes[i >> 2] >> (6 - ((i & 3) << 1))) & 3;
+    }
+    return out;
+  }
+
+  // rgb: Float32Array of 3 * width * height in 0..255, modified in place.
+  function adjust(rgb, { brightness = 0, contrast = 0, saturation = 0 } = {}) {
+    const b = brightness * 2.55;
+    const c = Math.tan((contrast / 100 + 1) * Math.PI / 4);
+    const s = 1 + saturation / 100;
+    for (let i = 0; i < rgb.length; i += 3) {
+      let r = rgb[i], g = rgb[i + 1], bl = rgb[i + 2];
+      const l = 0.299 * r + 0.587 * g + 0.114 * bl;
+      r = l + (r - l) * s; g = l + (g - l) * s; bl = l + (bl - l) * s;
+      rgb[i] = (r - 128) * c + 128 + b;
+      rgb[i + 1] = (g - 128) * c + 128 + b;
+      rgb[i + 2] = (bl - 128) * c + 128 + b;
+    }
+    return rgb;
+  }
+
+  // Linearly maps 0..255 per channel onto the palette's black..white range so
+  // source white lands on paper white instead of overshooting it.
+  function mapToRange(rgb, palette) {
+    const lo = palette[0], hi = palette[1];
+    for (let i = 0; i < rgb.length; i += 3) {
+      for (let ch = 0; ch < 3; ch++) {
+        rgb[i + ch] = lo[ch] + rgb[i + ch] * (hi[ch] - lo[ch]) / 255;
+      }
+    }
+    return rgb;
+  }
+
+  function nearest(r, g, b, palette) {
+    let best = 0, bestDistance = Infinity;
+    for (let k = 0; k < palette.length; k++) {
+      const p = palette[k];
+      const d = (r - p[0]) ** 2 + (g - p[1]) ** 2 + (b - p[2]) ** 2;
+      if (d < bestDistance) { bestDistance = d; best = k; }
+    }
+    return best;
+  }
+
+  // Returns palette indices. rgb is consumed as the error buffer.
+  function quantize(rgb, width, height, palette, dither = 'none', serpentine = false) {
+    const kernel = KERNELS[dither];
+    if (!kernel) throw new Error(`unknown dither ${dither}`);
+    const out = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++) {
+      const reverse = serpentine && (y & 1) === 1;
+      for (let step = 0; step < width; step++) {
+        const x = reverse ? width - 1 - step : step;
+        const i = (y * width + x) * 3;
+        const r = Math.min(255, Math.max(0, rgb[i]));
+        const g = Math.min(255, Math.max(0, rgb[i + 1]));
+        const b = Math.min(255, Math.max(0, rgb[i + 2]));
+        const index = nearest(r, g, b, palette);
+        out[y * width + x] = index;
+        if (kernel.length === 0) continue;
+        const p = palette[index];
+        const er = r - p[0], eg = g - p[1], eb = b - p[2];
+        for (const [dx0, dy, w] of kernel) {
+          const dx = reverse ? -dx0 : dx0;
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || nx >= width || ny >= height) continue;
+          const j = (ny * width + nx) * 3;
+          rgb[j] += er * w; rgb[j + 1] += eg * w; rgb[j + 2] += eb * w;
+        }
+      }
+    }
+    return out;
+  }
+
+  function toRGBA(indices, palette) {
+    const out = new Uint8ClampedArray(indices.length * 4);
+    for (let i = 0; i < indices.length; i++) {
+      const p = palette[indices[i]];
+      out[i * 4] = p[0]; out[i * 4 + 1] = p[1]; out[i * 4 + 2] = p[2]; out[i * 4 + 3] = 255;
+    }
+    return out;
+  }
+
+  function counts(indices) {
+    const c = [0, 0, 0, 0];
+    for (const v of indices) c[v]++;
+    return c;
+  }
+
+  function cIdentifier(name) {
+    const cleaned = String(name).trim().replace(/[^A-Za-z0-9_]/g, '_');
+    return /^[A-Za-z_]/.test(cleaned) ? cleaned : `frame_${cleaned}`;
+  }
+
+  function cHeader(bytes, name) {
+    const id = cIdentifier(name || 'hichi_frame');
+    const lines = [
+      '#pragma once',
+      '',
+      '// Generated by tools/epd-preview.html. Hichi panel frame: 400 x 300,',
+      '// row-major, 4 pixels per byte, leftmost in bits 7:6.',
+      '// Indices: black 0, white 1, yellow 2, red 3.',
+      '',
+      '#include <stdint.h>',
+      '',
+      `static const uint8_t ${id}[${bytes.length}] = {`,
+    ];
+    for (let i = 0; i < bytes.length; i += 20) {
+      const row = Array.from(bytes.subarray(i, i + 20), b => `0x${b.toString(16).padStart(2, '0')},`);
+      lines.push('    ' + row.join(' '));
+    }
+    lines.push('};', '');
+    return lines.join('\n');
+  }
+
+  function testPattern() {
+    const idx = new Uint8Array(PIXELS);
+    for (let y = 0; y < HEIGHT; y++) {
+      for (let x = 0; x < WIDTH; x++) {
+        let c = y < 150 ? (x < 200 ? 0 : 1) : (x < 200 ? 2 : 3);
+        if ((x >= 24 && x < 40 && y >= 24 && y < 76) || (x >= 24 && x < 80 && y >= 60 && y < 76)) c = 1;
+        idx[y * WIDTH + x] = c;
+      }
+    }
+    return idx;
+  }
+
+  return { WIDTH, HEIGHT, ROW_BYTES, FRAME_BYTES, NAMES, PALETTES, KERNELS,
+           pack, unpack, adjust, mapToRange, quantize, toRGBA, counts, cIdentifier, cHeader, testPattern };
+})();
+</script>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const W = EPD.WIDTH, H = EPD.HEIGHT;
+  // Active area from the Good Display GDEY042F51 spec (0.212 mm pitch).
+  const PANEL_W_MM = 84.8, PANEL_H_MM = 63.6;
+
+  const state = {
+    image: null,          // HTMLImageElement / ImageBitmap
+    frameBytes: null,     // Uint8Array when a .bin is loaded
+    sourceName: 'stock test pattern',
+    indices: EPD.testPattern(),
+    sourceRGB: null,      // Uint8ClampedArray RGBA after fit/adjust, for comparison
+    scale: '1',
+    colours: 'panel',
+    ppi: loadPPI(),
+  };
+
+  function loadPPI() {
+    try {
+      const v = parseFloat(localStorage.getItem('hichi-epd-ppi'));
+      if (v >= 70 && v <= 600) return v;
+    } catch (_) { /* storage unavailable */ }
+    return 96 * (window.devicePixelRatio || 1);
+  }
+  function savePPI(v) {
+    try { localStorage.setItem('hichi-epd-ppi', String(v)); } catch (_) { /* ignore */ }
+  }
+
+  function showError(message) {
+    const el = $('error');
+    el.textContent = message || '';
+    el.hidden = !message;
+  }
+
+  // ---------- loading ----------
+  async function loadFile(file) {
+    showError('');
+    if (!file) return;
+    const isBin = /\.bin$/i.test(file.name) || file.type === 'application/octet-stream';
+    if (isBin || !file.type.startsWith('image/')) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.length !== EPD.FRAME_BYTES) {
+        showError(`${file.name} is ${bytes.length.toLocaleString()} bytes. A frame must be exactly 30,000 bytes.`);
+        return;
+      }
+      state.frameBytes = bytes;
+      state.image = null;
+      state.sourceName = file.name;
+      process();
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+      await img.decode();
+      state.image = img;
+      state.frameBytes = null;
+      state.sourceName = `${file.name} (${img.naturalWidth} × ${img.naturalHeight})`;
+      process();
+    } catch (err) {
+      showError(`Could not decode ${file.name} as an image.`);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  const drop = $('drop');
+  drop.addEventListener('click', () => $('file').click());
+  drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
+  $('file').addEventListener('change', e => loadFile(e.target.files[0]));
+  ['dragenter', 'dragover'].forEach(t => document.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => document.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  document.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+  document.addEventListener('paste', e => {
+    const item = [...(e.clipboardData?.items || [])].find(i => i.kind === 'file');
+    if (item) loadFile(item.getAsFile());
+  });
+
+  // ---------- image → frame ----------
+  function fitImage(img) {
+    const rot = parseInt($('rotate').value, 10);
+    const sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height;
+    const rw = rot % 180 === 0 ? sw : sh, rh = rot % 180 === 0 ? sh : sw;
+    // Rotate into an intermediate canvas.
+    const rc = document.createElement('canvas');
+    rc.width = rw; rc.height = rh;
+    const rctx = rc.getContext('2d');
+    rctx.translate(rw / 2, rh / 2);
+    rctx.rotate(rot * Math.PI / 180);
+    rctx.drawImage(img, -sw / 2, -sh / 2);
+
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, W, H);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const fit = $('fit').value;
+    if (fit === 'stretch') {
+      ctx.drawImage(rc, 0, 0, W, H);
+    } else if (fit === 'contain') {
+      const s = Math.min(W / rw, H / rh);
+      const dw = rw * s, dh = rh * s;
+      ctx.drawImage(rc, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    } else {
+      // Stock: centre crop to 4:3, then scale.
+      const target = W / H;
+      let cw = rw, ch = rh;
+      if (rw / rh > target) cw = rh * target; else ch = rw / target;
+      ctx.drawImage(rc, (rw - cw) / 2, (rh - ch) / 2, cw, ch, 0, 0, W, H);
+    }
+    return ctx.getImageData(0, 0, W, H).data;
+  }
+
+  function adjustments() {
+    return {
+      brightness: +$('brightness').value,
+      contrast: +$('contrast').value,
+      saturation: +$('saturation').value,
+    };
+  }
+
+  function process() {
+    const isFrame = !!state.frameBytes;
+    $('image-controls').disabled = isFrame || !state.image;
+    if (isFrame) {
+      state.indices = EPD.unpack(state.frameBytes);
+      state.sourceRGB = null;
+      $('source-info').textContent = `Frame ${state.sourceName}: shown byte-for-byte.`;
+    } else if (state.image) {
+      const rgba = fitImage(state.image);
+      const rgb = new Float32Array(W * H * 3);
+      for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+        rgb[j] = rgba[i]; rgb[j + 1] = rgba[i + 1]; rgb[j + 2] = rgba[i + 2];
+      }
+      EPD.adjust(rgb, adjustments());
+      const src = new Uint8ClampedArray(W * H * 4);
+      for (let i = 0, j = 0; j < rgb.length; i += 4, j += 3) {
+        src[i] = rgb[j]; src[i + 1] = rgb[j + 1]; src[i + 2] = rgb[j + 2]; src[i + 3] = 255;
+      }
+      state.sourceRGB = src;
+      const match = $('match').value;
+      const palette = EPD.PALETTES[match];
+      if (match === 'panel') EPD.mapToRange(rgb, palette);
+      state.indices = EPD.quantize(rgb, W, H, palette, $('dither').value, $('serpentine').checked);
+      $('source-info').textContent = `Image ${state.sourceName}.`;
+    } else {
+      state.indices = EPD.testPattern();
+      state.sourceRGB = null;
+    }
+    const adj = adjustments();
+    const stockLike = !isFrame && state.image && $('fit').value === 'cover' && $('rotate').value === '0' &&
+      $('match').value === 'ideal' && !adj.brightness && !adj.contrast && !adj.saturation;
+    $('stock-note').textContent = !state.image || isFrame ? '' : stockLike
+      ? 'Same crop, palette and packing as the stock uploader.'
+      : 'Settings differ from the stock uploader; the frame format is identical.';
+    render();
+    updateStats();
+  }
+
+  // ---------- rendering ----------
+  const view = $('view');
+  const offscreen = document.createElement('canvas');
+  offscreen.width = W; offscreen.height = H;
+  const sourceOff = document.createElement('canvas');
+  sourceOff.width = W; sourceOff.height = H;
+
+  function deviceScale() {
+    const dpr = window.devicePixelRatio || 1;
+    if (state.scale === 'phys') {
+      const devicePx = PANEL_W_MM / 25.4 * state.ppi;
+      return { backing: devicePx / W, dpr };
+    }
+    return { backing: parseInt(state.scale, 10), dpr };
+  }
+
+  function drawScaled(canvas, source, scale, dpr, grid) {
+    const bw = Math.max(1, Math.round(W * scale)), bh = Math.max(1, Math.round(H * scale));
+    canvas.width = bw; canvas.height = bh;
+    canvas.style.width = `${bw / dpr}px`;
+    canvas.style.height = `${bh / dpr}px`;
+    const ctx = canvas.getContext('2d');
+    // Below one device pixel per panel pixel, nearest-neighbour would drop
+    // whole rows; average instead so thin strokes stay visible.
+    ctx.imageSmoothingEnabled = scale < 1;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, 0, 0, bw, bh);
+    if (grid && Number.isInteger(scale) && scale >= 5) {
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      for (let x = 1; x < W; x++) ctx.fillRect(x * scale, 0, 1, bh);
+      for (let y = 1; y < H; y++) ctx.fillRect(0, y * scale, bw, 1);
+    }
+  }
+
+  function render() {
+    const palette = EPD.PALETTES[state.colours];
+    offscreen.getContext('2d').putImageData(new ImageData(EPD.toRGBA(state.indices, palette), W, H), 0, 0);
+    const { backing, dpr } = deviceScale();
+    drawScaled(view, offscreen, backing, dpr, $('grid').checked);
+    const showSource = $('compare').checked && !!state.sourceRGB;
+    $('source-fig').hidden = !showSource;
+    if (showSource) {
+      sourceOff.getContext('2d').putImageData(new ImageData(state.sourceRGB, W, H), 0, 0);
+      drawScaled($('source-view'), sourceOff, backing, dpr, false);
+    }
+    $('device').classList.toggle('bare', !$('bezel').checked);
+    const label = state.scale === 'phys'
+      ? `Real size at ${state.ppi.toFixed(1)} px/in` + (backing < 1 ? ' (screen coarser than panel: pixels averaged)' : '')
+      : `${state.scale}× · ${Math.round(W * backing)} × ${Math.round(H * backing)} device px`;
+    $('view-cap').textContent = `Panel (${state.colours === 'panel' ? 'panel colours' : 'ideal colours'}) · ${label}`;
+    $('phys-panel').hidden = state.scale !== 'phys';
+    updateCard();
+  }
+
+  function updateCard() {
+    const dpr = window.devicePixelRatio || 1;
+    const pxPerMm = state.ppi / 25.4 / dpr;
+    const card = $('card');
+    card.style.width = `${85.60 * pxPerMm}px`;
+    card.style.height = `${53.98 * pxPerMm}px`;
+    $('ppi').value = state.ppi;
+    $('ppi-out').textContent = `${state.ppi.toFixed(1)} px/in`;
+  }
+
+  async function updateStats() {
+    const c = EPD.counts(state.indices);
+    const palette = EPD.PALETTES[state.colours];
+    const total = W * H;
+    $('stats').replaceChildren(...c.map((n, k) => {
+      const div = document.createElement('div');
+      div.className = 'stat';
+      const sw = document.createElement('span');
+      sw.className = 'swatch';
+      sw.style.background = `rgb(${palette[k].join(',')})`;
+      const text = document.createElement('span');
+      text.innerHTML = `${k} ${EPD.NAMES[k]}<br><b>${(100 * n / total).toFixed(1)}%</b>`;
+      div.append(sw, text);
+      return div;
+    }));
+    const bytes = currentBytes();
+    let digest = 'unavailable in this browser context';
+    try {
+      if (crypto?.subtle) {
+        const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+        digest = Array.from(d, b => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch (_) { /* insecure context */ }
+    $('meta').textContent = `${bytes.length.toLocaleString()} bytes · SHA-256 ${digest}`;
+  }
+
+  function currentBytes() {
+    return state.frameBytes || EPD.pack(state.indices);
+  }
+
+  // ---------- inspection ----------
+  view.addEventListener('mousemove', e => {
+    const r = view.getBoundingClientRect();
+    const x = Math.floor((e.clientX - r.left) / r.width * W);
+    const y = Math.floor((e.clientY - r.top) / r.height * H);
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const idx = state.indices[y * W + x];
+    const offset = y * EPD.ROW_BYTES + (x >> 2);
+    const byte = currentBytes()[offset];
+    const bits = 7 - 2 * (x & 3);
+    $('readout').textContent =
+      `x ${x}, y ${y} · ${idx} ${EPD.NAMES[idx]} · byte ${offset} = 0x${byte.toString(16).padStart(2, '0')} · bits ${bits}:${bits - 1}`;
+  });
+  view.addEventListener('mouseleave', () => { $('readout').textContent = 'Hover the panel to inspect a pixel.'; });
+
+  // ---------- export ----------
+  function download(name, data, type) {
+    const url = URL.createObjectURL(new Blob([data], { type }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function baseName() {
+    return EPD.cIdentifier($('cname').value || 'hichi_frame');
+  }
+  $('save-bin').addEventListener('click', () => download(`${baseName()}.bin`, currentBytes(), 'application/octet-stream'));
+  $('save-h').addEventListener('click', () => download(`${baseName()}.h`, EPD.cHeader(currentBytes(), baseName()), 'text/x-c'));
+  $('save-png').addEventListener('click', () => offscreen.toBlob(b => download(`${baseName()}_preview.png`, b, 'image/png')));
+
+  // ---------- controls ----------
+  let pending = 0;
+  function schedule() {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(process);
+  }
+  ['fit', 'rotate', 'dither', 'serpentine', 'match'].forEach(id => $(id).addEventListener('change', schedule));
+  ['brightness', 'contrast', 'saturation'].forEach(id => {
+    $(id).addEventListener('input', () => { $(`${id}-out`).textContent = $(id).value; schedule(); });
+  });
+  $('reset-adjust').addEventListener('click', () => {
+    ['brightness', 'contrast', 'saturation'].forEach(id => { $(id).value = 0; $(`${id}-out`).textContent = '0'; });
+    schedule();
+  });
+  function bindSeg(attr, key) {
+    document.querySelectorAll(`[data-${attr}]`).forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll(`[data-${attr}]`).forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      state[key] = btn.dataset[attr];
+      render();
+      if (key === 'colours') updateStats();
+    }));
+  }
+  bindSeg('scale', 'scale');
+  bindSeg('colours', 'colours');
+  ['bezel', 'compare', 'grid'].forEach(id => $(id).addEventListener('change', render));
+  $('ppi').addEventListener('input', () => { state.ppi = +$('ppi').value; savePPI(state.ppi); render(); });
+  // Re-render when the window moves to a screen with another pixel ratio.
+  let dprQuery;
+  function watchDpr() {
+    dprQuery?.removeEventListener('change', onDpr);
+    dprQuery = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    dprQuery.addEventListener('change', onDpr);
+  }
+  function onDpr() { watchDpr(); render(); }
+  watchDpr();
+
+  process();
+})();
+</script>
+</body>
+</html>
