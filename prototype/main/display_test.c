@@ -1,4 +1,5 @@
 #include <string.h>
+#include <time.h>
 
 #include "esp_attr.h"
 #include "esp_log.h"
@@ -37,11 +38,17 @@ void app_main(void)
         ESP_LOGI(TAG, "Region benchmark complete");
     }
 #else
-    bool refreshed;
-    const esp_err_t result = hichi_display_show(frame, sizeof(frame), &refreshed);
-    if (result == ESP_OK) {
-        ESP_LOGI(TAG, "%s", refreshed ? "Frame refreshed and digest saved"
-                                    : "Frame unchanged. Skipped panel refresh.");
+    // The second call in the same boot checks the skip path: a reset usually
+    // restarts time(), which the 24 h age rule treats as expired.
+    esp_err_t result = ESP_OK;
+    for (int call = 1; call <= 2 && result == ESP_OK; ++call) {
+        bool refreshed;
+        result = hichi_display_show(frame, sizeof(frame), &refreshed);
+        if (result == ESP_OK) {
+            ESP_LOGI(TAG, "Call %d at time() %lld s: %s", call, (long long)time(NULL),
+                     refreshed ? "Frame refreshed and digest saved"
+                               : "Frame unchanged. Skipped panel refresh.");
+        }
     }
 #endif
     if (result != ESP_OK) {

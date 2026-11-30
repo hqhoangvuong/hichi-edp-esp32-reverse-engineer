@@ -37,10 +37,12 @@ typedef struct {
 // buffer) and must remain unchanged for the duration of the call.
 //
 // The record in NVS namespace "hichi_epd" holds the SHA-256 of the frame last
-// shown and the system time (time(), which keeps running across deep sleep)
-// when it was shown. If the frame matches and the record is younger than the
-// maximum age, the panel is not touched. A clock that went backwards (power
-// loss, full reset, time set back) counts as expired. Otherwise the stock
+// shown, the system time (time(), which keeps running across deep sleep) when
+// it was shown, and the clock run: a value in RTC memory that survives deep
+// sleep and starts anew after any other reset. If the frame matches, the
+// record is from the current run and younger than the maximum age, the panel
+// is not touched. So the first update after a reset always refreshes, and a
+// clock that went backwards counts as expired. Otherwise the stock
 // cold-boot sequence runs (reset, init, white RAM fill, frame, full refresh
 // ~21 s, power off, 100 ms settle, hibernate, GPIO3 low) and the record is
 // saved. A BUSY timeout (50 s) stops the sequence without further panel

@@ -36,12 +36,16 @@ int main(int argc, char **argv)
     fake.expected_frame = frame;
     fake.now_s = 1000;
 
-    // A v1 record from the first prototype (digest only) cannot prove its age.
-    static const uint8_t legacy[32] = {1};
+    // Records from earlier prototypes cannot prove their clock run: v1 (digest
+    // only) and v2 (digest + time). Both are erased by the first update.
+    static const uint8_t legacy[40] = {1};
     fake.nvs[0] = (fake_nvs_entry_t){.used = 1, .key = "frame_sha256_v1", .len = 32};
-    memcpy(fake.nvs[0].data, legacy, sizeof(legacy));
+    memcpy(fake.nvs[0].data, legacy, 32);
+    fake.nvs[1] = (fake_nvs_entry_t){.used = 1, .key = "frame_v2", .len = 40};
+    memcpy(fake.nvs[1].data, legacy, 40);
 
-    // First update: full cycle, v1 erased, v2 record (digest + time) stored.
+    // First update: full cycle, legacy records erased, v3 record (digest +
+    // time + clock run) stored.
     bool refreshed = false;
     fake_idf_reset();
     CHECK_EQ_INT(hichi_display_show(frame, sizeof(frame), &refreshed), ESP_OK);
@@ -50,7 +54,8 @@ int main(int argc, char **argv)
     CHECK_EQ_INT(fake.bus_frees, 1);
     CHECK_EQ_INT(fake.nvs_writes, 1);
     CHECK(!fake_nvs_has("frame_sha256_v1"));
-    CHECK(fake_nvs_has("frame_v2"));
+    CHECK(!fake_nvs_has("frame_v2"));
+    CHECK(fake_nvs_has("frame_v3"));
     CHECK(fake.max_transfer > 0 && fake.max_transfer <= 4096);
     FILE *out = fopen(argv[1], "w");
     CHECK(out != NULL);
@@ -71,7 +76,14 @@ int main(int argc, char **argv)
     CHECK_EQ_INT(fake.nvs_writes, 1);
     CHECK_EQ_INT(update(NULL, ESP_OK), HICHI_DISPLAY_UNCHANGED);
 
-    // Clock restarted (power loss): age unknown, refresh.
+    // Reset, and the restarted clock reads the stored stamp again (seen on
+    // hardware with a never-set clock): the record is from an earlier clock
+    // run, so the frame is refreshed. Later calls in the new run skip.
+    fake_idf_power_cycle();
+    CHECK_EQ_INT(update(NULL, ESP_OK), HICHI_DISPLAY_REFRESHED);
+    CHECK_EQ_INT(update(NULL, ESP_OK), HICHI_DISPLAY_UNCHANGED);
+
+    // Clock set back within one run: age unknown, refresh.
     fake.now_s = 5;
     CHECK_EQ_INT(update(NULL, ESP_OK), HICHI_DISPLAY_REFRESHED);
 
@@ -91,7 +103,7 @@ int main(int argc, char **argv)
     CHECK_EQ_INT(update(&cold, ESP_OK), HICHI_DISPLAY_DEFERRED_TEMPERATURE);
     CHECK_EQ_INT(strlen(fake_idf_trace()), 0);
     CHECK_EQ_INT(fake.nvs_writes, 0);
-    CHECK(fake_nvs_has("frame_v2"));
+    CHECK(fake_nvs_has("frame_v3"));
     CHECK_EQ_INT(update(&hot, ESP_OK), HICHI_DISPLAY_DEFERRED_TEMPERATURE);
     CHECK_EQ_INT(update(&edge, ESP_OK), HICHI_DISPLAY_REFRESHED);
     // An unchanged, fresh frame stays unchanged even when it is cold.
@@ -109,7 +121,7 @@ int main(int argc, char **argv)
     CHECK_EQ_INT(hichi_display_show(frame, sizeof(frame), &refreshed), ESP_ERR_TIMEOUT);
     CHECK(!refreshed);
     CHECK_EQ_INT(fake.bus_frees, 1);
-    CHECK(!fake_nvs_has("frame_v2"));
+    CHECK(!fake_nvs_has("frame_v3"));
     CHECK_EQ_INT(fake.violations, 0);
 
     if (check_failures != 0) {

@@ -5,6 +5,7 @@
 #include <time.h>
 
 #include "epd_bus_esp32.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "frame_update.h"
 #include "hichi_epd.h"
@@ -16,12 +17,19 @@ _Static_assert((int)HICHI_DISPLAY_FRAME_BYTES == (int)HICHI_EPD_FRAME_BYTES, "fr
 
 static const char *const TAG = "hichi_display";
 static const char *const CACHE_NAMESPACE = "hichi_epd";
-// v2 record: SHA-256 (32 bytes) + shown time (int64 seconds, little endian).
-static const char *const FRAME_KEY = "frame_v2";
-// v1 (digest only, no time) from the first prototype; erased on invalidation.
-static const char *const LEGACY_FRAME_KEY = "frame_sha256_v1";
+// v3 record: SHA-256 (32 bytes) + shown time (int64 seconds) + clock run
+// (uint32), integers little endian.
+static const char *const FRAME_KEY = "frame_v3";
+// Earlier prototypes: v1 (digest only) and v2 (digest + time, no clock run).
+// Neither can prove its age; both are erased on invalidation.
+static const char *const LEGACY_FRAME_KEYS[] = {"frame_sha256_v1", "frame_v2"};
 
-enum { RECORD_BYTES = HICHI_FRAME_DIGEST_BYTES + 8 };
+enum { RECORD_BYTES = HICHI_FRAME_DIGEST_BYTES + 8 + 4 };
+
+// The current unbroken run of time(). RTC memory keeps it across deep sleep;
+// every other reset reloads it as 0 (bootloader esp_image_format.c), which is
+// exactly when time() may have restarted.
+static RTC_DATA_ATTR uint32_t s_clock_run;
 
 typedef struct {
     nvs_handle_t nvs;
@@ -56,12 +64,21 @@ static int cache_load(void *ctx, hichi_frame_record_t *out, hichi_cache_state_t 
             time = (time << 8) | blob[HICHI_FRAME_DIGEST_BYTES + i];
         }
         out->time_s = (int64_t)time;
+        uint32_t run = 0;
+        for (int i = 3; i >= 0; --i) {
+            run = (run << 8) | blob[HICHI_FRAME_DIGEST_BYTES + 8 + i];
+        }
+        out->clock_run = run;
         *state = HICHI_CACHE_PRESENT;
     } else if (result == ESP_ERR_NVS_NOT_FOUND) {
-        // A v1 record cannot prove its age; erase it before refreshing.
-        size_t legacy = 0;
-        *state = nvs_get_blob(cache->nvs, LEGACY_FRAME_KEY, NULL, &legacy) == ESP_OK
-                     ? HICHI_CACHE_INVALID : HICHI_CACHE_MISSING;
+        // A legacy record cannot prove its age; erase it before refreshing.
+        *state = HICHI_CACHE_MISSING;
+        for (size_t i = 0; i < sizeof(LEGACY_FRAME_KEYS) / sizeof(LEGACY_FRAME_KEYS[0]); ++i) {
+            size_t legacy = 0;
+            if (nvs_get_blob(cache->nvs, LEGACY_FRAME_KEYS[i], NULL, &legacy) == ESP_OK) {
+                *state = HICHI_CACHE_INVALID;
+            }
+        }
     } else {
         // Wrong size or unreadable: treat as stale and erase before refreshing.
         *state = HICHI_CACHE_INVALID;
@@ -79,8 +96,8 @@ static int cache_invalidate(void *ctx)
 {
     const cache_ctx_t *cache = ctx;
     esp_err_t result = erase_key(cache->nvs, FRAME_KEY);
-    if (result == ESP_OK) {
-        result = erase_key(cache->nvs, LEGACY_FRAME_KEY);
+    for (size_t i = 0; result == ESP_OK && i < sizeof(LEGACY_FRAME_KEYS) / sizeof(LEGACY_FRAME_KEYS[0]); ++i) {
+        result = erase_key(cache->nvs, LEGACY_FRAME_KEYS[i]);
     }
     if (result == ESP_OK) {
         result = nvs_commit(cache->nvs);
@@ -96,6 +113,9 @@ static int cache_store(void *ctx, const hichi_frame_record_t *record)
     const uint64_t time = (uint64_t)record->time_s;
     for (int i = 0; i < 8; ++i) {
         blob[HICHI_FRAME_DIGEST_BYTES + i] = (uint8_t)(time >> (8 * i));
+    }
+    for (int i = 0; i < 4; ++i) {
+        blob[HICHI_FRAME_DIGEST_BYTES + 8 + i] = (uint8_t)(record->clock_run >> (8 * i));
     }
     esp_err_t result = nvs_set_blob(cache->nvs, FRAME_KEY, blob, sizeof(blob));
     if (result == ESP_OK) {
@@ -212,9 +232,10 @@ static esp_err_t apply_frame(const uint8_t *frame, size_t size, bool benchmark,
     };
     const hichi_frame_policy_t policy = {
         .force = benchmark,
-        // System time keeps counting across deep sleep (RTC); it restarts on
-        // power loss or a full reset, which the policy treats as expired.
+        // System time keeps counting across deep sleep (RTC). It may restart
+        // on any other reset, which starts a new clock run.
         .now_s = (int64_t)time(NULL),
+        .clock_run = &s_clock_run,
         .max_age_s = options->max_age_s != 0 ? options->max_age_s : HICHI_DISPLAY_DEFAULT_MAX_AGE_S,
         .temperature_known = options->temperature_known,
         .temperature_c = options->temperature_c,

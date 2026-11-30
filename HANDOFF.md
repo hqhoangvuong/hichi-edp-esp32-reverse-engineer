@@ -25,10 +25,10 @@ Confidence conventions: **verified** = directly observed in the binary, schemati
 | Ghidra auto-analysis completion flag | Not exposed by the MCP interface; 9,779 functions listed |
 | MCP server connection | Working, read-only queries against the open program |
 | E-paper driver sequence | Statically recovered: `function-map.md`, `display-driver-findings.md`, `display-init-sequence.json` |
-| E-paper controller identity | Vendor reference (Good Display GDEY042F51) states HX8717 and uses the identical init; see `PANEL-RESEARCH.md`. On the owner's panel it is still a candidate: full 15-command init matches GxEPD2 1.6.5 `GxEPD2_420c_GDEY0420F51` (HX8717). Silicon/panel datasheet not confirmed |
+| E-paper controller identity | Vendor reference (Good Display GDEY042F51) states HX8717 and uses the identical init; see `PANEL-RESEARCH.md`. On the owner's panel it is still a candidate: full 15-command init matches GxEPD2 1.6.5 `GxEPD2_420c_GDEY0420F51` (HX8717). Silicon/panel datasheet not confirmed. Hardware read of REV (0x70) = `06 01 01`, matching neither the HX8717 (`06 05 01`) nor the JD79668 (`06 02 01`) documented default |
 | Pixel format | Confirmed for stock path: 2 bpp packed, black/white/yellow/red = 0–3; owner-verified orientation test photo |
 | Prototype display driver (ESP-IDF 6.1) | Single-file version built and run on the **original** unit with owner approval (app-only flash): 21.0 s full refresh, 160 ms power-off, hibernate sent, frame-skip cache verified (`prototype/README.md`) |
-| Layered driver, graphics/fonts, preview tool | Host-tested; pin-level trace identical to the hardware-tested version and to the evidence JSON. Not yet built with `idf.py` or run on hardware |
+| Layered driver, graphics/fonts, preview tool | Host-tested; pin-level trace identical to the hardware-tested version and to the evidence JSON. Built with `idf.py` (ESP-IDF 6.1, Windows), no warnings. Run on the **original** unit 2026-11-30 (app-only, owner-approved): 21,012 ms refresh, 160 ms power-off, 100 ms settle confirmed by log timestamps, same-boot skip works; owner visually confirmed the screen. A reset of the unset clock was missed by the 24 h age rule; fixed with a clock run in RTC memory, confirmed on hardware 2026-12-01. `gfx_demo` not run |
 | Sensor / timer-wake prototype | Built; run on original unit; ADC readings logged, not calibrated against meter/thermometer |
 | Logic-analyzer capture of stock firmware | Not done |
 | Spare-hardware bring-up | Not done (no spare tested) |
@@ -151,9 +151,9 @@ The display driver report and a working prototype exist. Remaining work, roughly
 
 1. **Power-path safety (SCHEMATIC-REVIEW S-01):** USB 5 V appears on P1 pin 2. Measure before connecting any cell to P1.
 2. **Display corroboration:** logic-analyzer capture of stock cold start, full refresh and sleep (procedure in `display-driver-findings.md`); obtain panel/controller documentation for HINK-E042A11-FPC-A0; measure panel sleep current.
-3. **Layered driver on hardware:** build `prototype/` and `prototype/gfx_demo` with ESP-IDF 6.1 and, with owner approval (app-only), repeat the display acceptance. Compare the photo with `tools/epd-preview.html`. Then, with approval, repeat it on an equivalent spare.
+3. **Layered driver on hardware:** the display app ran on the original unit (`prototype/README.md`, *Layered driver on COM4*). Owner visually confirmed the screen. The clock-run fix is confirmed on hardware. Remaining, with approval: run `prototype/gfx_demo`. Compare the photo with `tools/epd-preview.html`. Then, with approval, repeat it on an equivalent spare.
 4. **Sensors and wake (phase 3):** calibrate battery and NTC against a meter/thermometer; resolve button GPIO2 vs GPIO21 and the GPIO3 role by continuity test before enabling button wake.
-5. **Panel care (implemented, host-tested):** 100 ms settle before deep sleep, 24 h maximum frame age, and a 0–40 °C gate in `hichi_display_update()`. Verify on hardware along with item 3. With approval, run `prototype/controller_id` (read-only) and record the REV bytes in `PANEL-RESEARCH.md`.
+5. **Panel care:** 100 ms settle confirmed on hardware; 24 h maximum age works within one clock run; the reset gap found on hardware is fixed with a clock run and confirmed on hardware; the 0–40 °C gate is host-tested only, since no app passes a temperature yet. `controller_id` read REV `06 01 01`, which neither datasheet documents (`PANEL-RESEARCH.md`).
 6. Phase 4 onward only after the above.
 
 Any further flash of the original unit needs fresh owner approval and should remain app-only.

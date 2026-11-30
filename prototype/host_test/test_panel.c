@@ -286,7 +286,8 @@ static void test_frame_cache(void)
     memcpy(other, frame, sizeof(other));
     other[12345] ^= 0x40;
     cache_fake_t fake = {.state = HICHI_CACHE_MISSING};
-    hichi_frame_policy_t policy = {.now_s = 100, .max_age_s = 86400};
+    uint32_t run = 0;
+    hichi_frame_policy_t policy = {.now_s = 100, .max_age_s = 86400, .clock_run = &run};
     hichi_frame_outcome_t outcome;
 
     CHECK_EQ_INT(update(&fake, frame, &policy, &outcome), 0);
@@ -375,6 +376,49 @@ static void test_frame_cache(void)
     CHECK_EQ_INT(outcome, HICHI_FRAME_DEFERRED_TEMPERATURE);
 }
 
+static void test_clock_restart_expires_record(void)
+{
+    // Hardware, 2026-11-30: after a watchdog reset the never-set clock read
+    // 3 s again, equal to the stored stamp, and the frame was wrongly kept.
+    cache_fake_t fake = {.state = HICHI_CACHE_MISSING};
+    uint32_t run = 0;  // RTC memory right after a reset
+    hichi_frame_policy_t policy = {.now_s = 3, .max_age_s = 86400, .clock_run = &run};
+    hichi_frame_outcome_t outcome;
+
+    CHECK_EQ_INT(update(&fake, frame, &policy, &outcome), 0);
+    CHECK_EQ_INT(outcome, HICHI_FRAME_REFRESHED);
+    CHECK(run != 0);
+    CHECK_EQ_INT(fake.stored.clock_run, run);
+    // Same run (a later call, or a deep-sleep wake): fresh.
+    policy.now_s = 603;
+    CHECK_EQ_INT(update(&fake, frame, &policy, &outcome), 0);
+    CHECK_EQ_INT(outcome, HICHI_FRAME_UNCHANGED);
+
+    // Reset: the run returns to 0 and the clock reads the stamp again.
+    const uint32_t before = run;
+    run = 0;
+    policy.now_s = 3;
+    CHECK_EQ_INT(update(&fake, frame, &policy, &outcome), 0);
+    CHECK_EQ_INT(outcome, HICHI_FRAME_REFRESHED);
+    CHECK(strcmp(fake.log, "load invalidate refresh store ") == 0);
+    CHECK(run != 0 && run != before);
+    CHECK_EQ_INT(fake.stored.clock_run, run);
+
+    // The new run never equals the record's, also at wrap-around, and is never 0.
+    fake.stored.clock_run = UINT32_MAX;
+    run = 0;
+    CHECK_EQ_INT(update(&fake, frame, &policy, &outcome), 0);
+    CHECK_EQ_INT(outcome, HICHI_FRAME_REFRESHED);
+    CHECK_EQ_INT(run, 1);
+
+    // Without a clock run no record can prove its age.
+    policy.clock_run = NULL;
+    for (int i = 0; i < 2; ++i) {
+        CHECK_EQ_INT(update(&fake, frame, &policy, &outcome), 0);
+        CHECK_EQ_INT(outcome, HICHI_FRAME_REFRESHED);
+    }
+}
+
 static void test_sleep_settle_delay(void)
 {
     // Vendor reference: >= 100 ms between power-off completion and deep sleep.
@@ -403,6 +447,7 @@ int main(int argc, char **argv)
     test_invalid_arguments_touch_nothing();
     test_bus_error_releases_cs_and_stops();
     test_frame_cache();
+    test_clock_restart_expires_record();
     test_sleep_settle_delay();
     if (check_failures != 0) {
         fprintf(stderr, "test_panel: %d check(s) failed\n", check_failures);

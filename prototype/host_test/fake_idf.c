@@ -307,6 +307,19 @@ void esp_sha(esp_sha_type type, const unsigned char *input, size_t ilen, unsigne
     }
 }
 
+// ---- RTC memory ----
+// The linker provides these bounds for the section RTC_DATA_ATTR uses in
+// idf_stub/esp_attr.h.
+extern uint8_t __start_fake_rtc_data[] __attribute__((weak));
+extern uint8_t __stop_fake_rtc_data[] __attribute__((weak));
+
+void fake_idf_power_cycle(void)
+{
+    if (__start_fake_rtc_data != NULL) {
+        memset(__start_fake_rtc_data, 0, (size_t)(__stop_fake_rtc_data - __start_fake_rtc_data));
+    }
+}
+
 // ---- clock ----
 // Replaces libc time() so tests control the cache clock.
 time_t time(time_t *out)

@@ -30,5 +30,8 @@ extern fake_idf_t fake;
 
 // Clears the trace and counters; keeps NVS contents, clock and configuration.
 void fake_idf_reset(void);
+// A reset other than a deep-sleep wake: RTC_DATA_ATTR variables return to 0.
+// NVS is kept; the test sets now_s to whatever the restarted clock reads.
+void fake_idf_power_cycle(void);
 const char *fake_idf_trace(void);
 int fake_nvs_has(const char *key);

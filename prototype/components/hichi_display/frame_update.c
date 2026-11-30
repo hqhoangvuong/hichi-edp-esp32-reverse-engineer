@@ -35,9 +35,19 @@ int hichi_frame_update(const hichi_frame_update_ops_t *ops, const uint8_t *frame
     hichi_frame_record_t previous;
     hichi_cache_state_t state;
     TRY(ops->load(ops->ctx, &previous, &state));
+    if (policy->clock_run != NULL) {
+        if (*policy->clock_run == 0) {
+            // First update since a reset: the clock may have restarted, so
+            // start a run that differs from the record's (and is never 0).
+            const uint32_t next = state == HICHI_CACHE_PRESENT ? previous.clock_run + 1u : 1u;
+            *policy->clock_run = next != 0 ? next : 1u;
+        }
+        current.clock_run = *policy->clock_run;
+    }
     if (!policy->force) {
         TRY(ops->digest(ops->ctx, frame, current.digest));
-        if (state == HICHI_CACHE_PRESENT &&
+        if (state == HICHI_CACHE_PRESENT && current.clock_run != 0 &&
+            previous.clock_run == current.clock_run &&
             memcmp(current.digest, previous.digest, sizeof(current.digest)) == 0 &&
             still_fresh(policy, previous.time_s)) {
             return 0;

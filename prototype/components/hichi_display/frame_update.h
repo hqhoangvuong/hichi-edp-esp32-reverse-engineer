@@ -11,7 +11,8 @@
 // Panel care (reverse-engineering/PANEL-RESEARCH.md, GDEY042F51 spec):
 //   - An unchanged frame is still refreshed once its record is max_age_s old
 //     ("refresh every 24 hours" to avoid ghosting / image sticking), or when
-//     the clock went backwards so the age cannot be trusted.
+//     the age cannot be trusted: the clock went backwards, or the record is
+//     from an earlier clock run (written before a reset).
 //   - With a known ambient temperature outside 0..40 C (rated operating range)
 //     no refresh is attempted; the panel and the record are left untouched.
 
@@ -26,7 +27,8 @@ enum {
 
 typedef struct {
     uint8_t digest[HICHI_FRAME_DIGEST_BYTES];
-    int64_t time_s;  // clock value when the frame was shown
+    int64_t time_s;      // clock value when the frame was shown
+    uint32_t clock_run;  // policy clock_run that time_s was read on
 } hichi_frame_record_t;
 
 typedef enum {
@@ -47,6 +49,13 @@ typedef struct {
     bool force;
     // Seconds on a clock that keeps running across deep sleep.
     int64_t now_s;
+    // Identifies the current unbroken run of the now_s clock. The caller keeps
+    // it in storage that lives exactly as long as the clock (RTC memory across
+    // deep sleep) and that is 0 after any other reset. A 0 is replaced by a
+    // value that differs from the stored record's, so a record written before
+    // the reset counts as expired even if the restarted clock reads the same.
+    // Only records from the same run can be fresh; NULL means none are.
+    uint32_t *clock_run;
     // Maximum age of an unchanged frame before it is refreshed again.
     // 0 disables the age rule.
     uint32_t max_age_s;

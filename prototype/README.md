@@ -6,11 +6,11 @@ If the packed frame matches the SHA-256 digest saved after the last successful u
 
 Panel care, from the [panel research](../reverse-engineering/PANEL-RESEARCH.md):
 
-- **24-hour refresh.** The panel spec asks for a refresh at least every 24 hours. The age uses `time()`, which keeps counting through deep sleep. If the clock has gone backwards (power loss, full reset or the time being set back), the age is unknown and the frame is refreshed. After a reflash or USB reset the clock usually restarts, so the first update refreshes even if the frame is unchanged. `options.max_age_s` overrides the 24 hours.
+- **24-hour refresh.** The panel spec asks for a refresh at least every 24 hours. The age uses `time()`, which keeps counting through deep sleep. The record also stores a *clock run*, a number kept in RTC memory. It survives deep sleep, but ESP-IDF reloads it as 0 on every other reset, which is when `time()` may restart. The first update after such a reset picks a run different from the record's, so the frame is refreshed once even if the restarted clock reads the same value as the saved stamp. The first hardware run below showed that the time comparison alone misses this. A clock that goes backwards within one run also counts as expired. `options.max_age_s` overrides the 24 hours.
 - **Temperature gate.** If the caller sets `options.temperature_known` and `temperature_c` is outside the rated 0–40 °C, the outcome is `HICHI_DISPLAY_DEFERRED_TEMPERATURE` and neither the panel nor the record is touched. Without a temperature, which is the case for `hichi_display_show()` and the current apps, no gate applies. The board NTC reading is still uncalibrated.
 - **100 ms settle.** After power off, the driver waits 100 ms before deep sleep, as Good Display's reference code requires. The stock firmware does not wait. `tools/check_epd_trace.py` lists this as a cited deviation.
 
-The record lives in the prototype's `hichi_epd` NVS namespace under key `frame_v2`: 32 bytes of SHA-256 plus an 8-byte time. A digest-only `frame_sha256_v1` record from the first prototype cannot prove its age, so it is erased and the frame refreshed. A changed frame invalidates the previous record before the panel is enabled. The record is saved only after a successful refresh and shutdown. The prototype stops and logs NVS errors without erasing the partition.
+The record lives in the prototype's `hichi_epd` NVS namespace under key `frame_v3`: 32 bytes of SHA-256, an 8-byte time and a 4-byte clock run. Older records (`frame_sha256_v1` with the digest only, `frame_v2` without the run) cannot prove their age, so they are erased and the frame refreshed. A changed frame invalidates the previous record before the panel is enabled. The record is saved only after a successful refresh and shutdown. The prototype stops and logs NVS errors without erasing the partition.
 
 The pinout and command sequence come from the [stock firmware analysis](../reverse-engineering/display-driver-findings.md). The prototype drives GPIO3 as the stock firmware does. Its board-level function is still unverified. Frame data is streamed through a 4 KiB DMA bounce buffer with CS held low, and delays are scheduler-rounded. The 50-second BUSY timeout aborts the update without issuing later panel commands.
 
@@ -36,7 +36,7 @@ make -C prototype/host_test test
 ```
 
 - `test_panel` drives the panel layer through a recording mock bus. [`tools/check_epd_trace.py`](../tools/check_epd_trace.py) compares the recorded cold-boot trace line by line with [`display-init-sequence.json`](../reverse-engineering/display-init-sequence.json). The trace covers 72 events and 24 commands, including the one documented deviation. The test also covers the cache's age and temperature rules, the 100 ms settle, the wake-after-hibernate reset, the re-init without reset, the partial flag, the BUSY timeout stop, argument rejection and the release of CS after a bus error at every call.
-- `test_esp32_layer` compiles the real ESP32 layer against [`idf_stub/`](host_test/idf_stub/README.md) and runs it on `fake_idf.c`. The fake records CS/DC framing at pin level and checks the SPI settings, CS/DC hygiene, cache skip, migration from the v1 record, 24-hour expiry, clock restarts, the temperature gate, timeout cleanup and the same evidence trace.
+- `test_esp32_layer` compiles the real ESP32 layer against [`idf_stub/`](host_test/idf_stub/README.md) and runs it on `fake_idf.c`. The fake records CS/DC framing at pin level and checks the SPI settings, CS/DC hygiene, cache skip, migration from the v1 and v2 records, 24-hour expiry, a reset that restarts the clock at the stamp's value (via `fake_idf_power_cycle()`, which zeroes `RTC_DATA_ATTR` data), a clock set back, the temperature gate, timeout cleanup and the same evidence trace.
 - `test_controller_id` runs [`controller_id`](controller_id/README.md) against a pin-level controller model in both read framings.
 - `test_gfx` covers packing vectors, randomized rectangles against a reference model, extreme coordinates, circles, bitmaps, UTF-8 errors and Vietnamese composition.
 - `tools/test_epd_preview.mjs` tests the codec inside the preview page. It checks that the page reproduces the C-rendered test pattern byte for byte.
@@ -52,7 +52,7 @@ The old single-file prototype at commit `dd8a685` produced the hardware results 
 - The 30,000-byte streams are sent as 4 KiB SPI transactions inside one CS-low window instead of one 30,000-byte transaction. Stock sends these streams one byte at a time, so the gaps are within observed behaviour. Wire timing has not been captured.
 - The region benchmark adds a 1 ms delay before each region window. It follows the start of the stock `ram_write` sequence, which the old benchmark omitted.
 
-**The layered driver has not been run on hardware yet.** Repeat the acceptance below with owner approval before relying on it.
+The layered driver builds cleanly with ESP-IDF 6.1 (normal and region builds, no warnings) and ran on the original unit on 2026-11-30; see [Layered driver on COM4](#layered-driver-on-com4). The region benchmark has not been re-run with it.
 
 ## Build on Windows
 
@@ -78,7 +78,7 @@ python3 -m venv .venv && .venv/bin/pip install -r tools/requirements-fonts.txt
 
 ## Spare-hardware acceptance
 
-The records in this and the following sections were made with the pre-refactor single-file driver.
+The records in this and the following sections, up to [Layered driver on COM4](#layered-driver-on-com4), were made with the pre-refactor single-file driver.
 
 Review panel compatibility and obtain owner approval before flashing equivalent spare hardware. On the spare, a passing test shows the [same layout as the stock result](../reverse-engineering/display-test-pattern-result.jpg). Check the serial log for BUSY release after reset, power-on, refresh and power-off, then the hibernate completion message. The message confirms that the hibernate command was sent. An independent measurement is needed to confirm panel sleep current.
 
@@ -106,4 +106,17 @@ A host test of the actual cache control flow injected a refresh failure after ca
 
 ## Normal driver acceptance on COM4
 
-The app-only flash of the normal build verified successfully. On the first boot after the diagnostic, the normal driver measured 21,016 ms for full refresh and 160 ms for power-off, sent hibernate, and saved the new digest. On the next boot it logged `Frame unchanged. Skipped panel refresh.`. The normal display app is installed on the Hichi.
+The app-only flash of the normal build verified successfully. On the first boot after the diagnostic, the normal driver measured 21,016 ms for full refresh and 160 ms for power-off, sent hibernate, and saved the new digest. On the next boot it logged `Frame unchanged. Skipped panel refresh.`.
+
+## Layered driver on COM4
+
+On 2026-11-30, with owner approval, three app-only flashes at 0x10000 verified successfully. esptool's RTS hard reset left the chip in ROM download mode, as in the first test. `--after watchdog-reset` started the app. The display test now calls `hichi_display_show()` twice per boot and logs `time()` after each call.
+
+1. **Layered display app.** The old `frame_sha256_v1` record was present. Call 1 refreshed: reset 3 ms, power-on 108 ms, refresh **21,012 ms**, power-off 160 ms, then `Panel hibernated`. Call 2 in the same boot logged `Frame unchanged. Skipped panel refresh.`. The timings match the single-file driver. `Panel hibernated` came 703 ms after power-off: the 100 ms settle, `07 A5`, and the stock tail of 100 ms, GPIO3 low and 500 ms. Without the settle the gap would be about 600 ms, so the timestamps confirm the settle. The owner visually confirmed the screen: the four-colour pattern with the white L and the black square in the upper right.
+2. **[`controller_id`](controller_id/README.md).** REV `06 01 01` in both framings, LPD `01` and TSC `1e 00` (about 30 °C), then deep sleep. No refresh. The result is in [PANEL-RESEARCH.md](../reverse-engineering/PANEL-RESEARCH.md).
+3. **Layered display app again.** Both calls logged `Frame unchanged. Skipped panel refresh.` at `time()` 3 s. The watchdog reset restarted the clock. The record was stamped when call 1 of run 1 began, also at about 3 s, so the age was 0. A reset of an unset clock was therefore not detected. The clock-run fix (see *24-hour refresh* above) reproduces this in `test_panel` and `test_esp32_layer`.
+
+On 2026-12-01, with owner approval, the display app with the clock-run fix was flashed app-only and checked:
+
+4. **First boot.** The old `frame_v2` record was replaced. Call 1 refreshed (21,010 ms; power-off 160 ms) and stored `frame_v3`. Call 2 skipped.
+5. **Watchdog reset, no flash.** The update started at the same uptime as before (`reset` logged at 3,429 ms in both boots), which is the case that was wrongly skipped in run 3. Call 1 now refreshed (21,012 ms), and call 2 skipped. The fix works on hardware. The display app with the fix is installed on the Hichi.
