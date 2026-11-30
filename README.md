@@ -8,6 +8,9 @@ Extract into your private project directory. Start with `HANDOFF.md`, then give 
 - `reverse-engineering/DISPLAY-DRIVER.md`: first technical work package, capture procedure, expected outputs and test gate.
 - `reverse-engineering/WEB-AND-APP.md`: recovered client-side contract, image format and observed behavior.
 - `tools/verify_firmware.py`: read-only verification script, Python standard library only.
+- `reverse-engineering/schematic.yaml`: machine-readable netlist traced from the seller schematic, with evidence classes and open questions. Validate with `python3 tools/check_schematic.py reverse-engineering/schematic.yaml` (needs PyYAML).
+- `reverse-engineering/schematic-redraw.svg` / `.png`: clean redraw of the seller schematic (not physically verified).
+- `reverse-engineering/SCHEMATIC-REVIEW.md`: electrical review of the seller schematic and firmware implications.
 
 The original firmware and recovered HTML files are not bundled to avoid duplicating potentially sensitive/proprietary material. Copy your existing artifacts privately into `evidence/private/`. The optional schematic can also be copied there. Do not commit this directory or raw reverse-engineering artifacts.
 

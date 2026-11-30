@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1090" height="690" viewBox="0 0 1090 690">
+<rect width="1090" height="690" fill="#fff"/>
+<text x="30" y="36" font-family="Helvetica,Arial,sans-serif" font-size="19" text-anchor="start" font-weight="bold" fill="#111">Hichi Smart Weather — seller schematic, redrawn (rev A, not physically verified)</text>
+<text x="30" y="58" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#555">Source: seller schematic IMG_1228 (private) · same-named green net labels are connected · blue X = not connected</text>
+<rect x="40" y="90" width="40" height="50" stroke="#111" stroke-width="2" fill="#f3f3f3"/>
+<text x="60" y="84" font-family="Helvetica,Arial,sans-serif" font-size="13" text-anchor="middle" font-weight="bold" fill="#111">P1</text>
+<text x="60" y="156" font-family="Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">Header 2</text>
+<text x="70" y="109" font-family="Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">2</text>
+<text x="70" y="129" font-family="Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">1</text>
+<polyline points="80,105 780,105 780,185 680,185" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="520" y="100" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">VBAT</text>
+<polyline points="80,125 120,125 120,150" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<polyline points="120,150 120,158" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<line x1="106" y1="158" x2="134" y2="158" stroke="#111" stroke-width="2"/>
+<line x1="111" y1="163" x2="129" y2="163" stroke="#111" stroke-width="2"/>
+<line x1="116" y1="168" x2="124" y2="168" stroke="#111" stroke-width="2"/>
+<circle cx="200" cy="105" r="4.5" fill="#111"/>
+<polyline points="200,105 200,155.0" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<polyline points="200,205.0 200,255" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<rect x="192" y="155.0" width="16" height="50" stroke="#111" stroke-width="2" fill="#fff"/>
+<text x="216" y="176.0" font-family="Helvetica,Arial,sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">R1</text>
+<text x="216" y="193.0" font-family="Helvetica,Arial,sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#111">10K</text>
+<polyline points="200,255 200,302.5" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<polyline points="200,352.5 200,400" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<rect x="192" y="302.5" width="16" height="50" stroke="#111" stroke-width="2" fill="#fff"/>
+<text x="216" y="323.5" font-family="Helvetica,Arial,sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">R3</text>
+<text x="216" y="340.5" font-family="Helvetica,Arial,sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#111">10K</text>
+<polyline points="200,400 200,408" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<line x1="186" y1="408" x2="214" y2="408" stroke="#111" stroke-width="2"/>
+<line x1="191" y1="413" x2="209" y2="413" stroke="#111" stroke-width="2"/>
+<line x1="196" y1="418" x2="204" y2="418" stroke="#111" stroke-width="2"/>
+<circle cx="200" cy="255" r="4.5" fill="#111"/>
+<polyline points="200,255 292,255" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<path d="M292,255 A8,8 0 0 1 308,255" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<polyline points="308,255 440,255" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="215" y="250" font-family="Helvetica,Arial,sans-serif" font-size="10" text-anchor="start" font-weight="normal" fill="#555" font-style="italic">VBAT_SENSE</text>
+<line x1="288" y1="135" x2="312" y2="135" stroke="#111" stroke-width="2.5"/>
+<text x="300" y="128" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="middle" font-weight="bold" fill="#b3261e">+3V3</text>
+<polyline points="300,135 300,160.0" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<polyline points="300,210.0 300,235" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<rect x="292" y="160.0" width="16" height="50" stroke="#111" stroke-width="2" fill="#fff"/>
+<polyline points="280,205.0 316,163.0 326,163.0" stroke="#111" stroke-width="1.6" fill="none"/>
+<text x="270" y="215.0" font-family="Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">−t°</text>
+<text x="316" y="181.0" font-family="Helvetica,Arial,sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">NTC</text>
+<text x="316" y="198.0" font-family="Helvetica,Arial,sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#111">100K</text>
+<polyline points="300,235 300,292.5" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<polyline points="300,342.5 300,400" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<rect x="292" y="292.5" width="16" height="50" stroke="#111" stroke-width="2" fill="#fff"/>
+<text x="286" y="313.5" font-family="Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" font-weight="bold" fill="#111">R4</text>
+<text x="286" y="330.5" font-family="Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" font-weight="normal" fill="#111">100K</text>
+<polyline points="300,400 300,408" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<line x1="286" y1="408" x2="314" y2="408" stroke="#111" stroke-width="2"/>
+<line x1="291" y1="413" x2="309" y2="413" stroke="#111" stroke-width="2"/>
+<line x1="296" y1="418" x2="304" y2="418" stroke="#111" stroke-width="2"/>
+<circle cx="300" cy="235" r="4.5" fill="#111"/>
+<polyline points="300,235 440,235" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="345" y="230" font-family="Helvetica,Arial,sans-serif" font-size="10" text-anchor="start" font-weight="normal" fill="#555" font-style="italic">Temp sensor</text>
+<rect x="470" y="160" width="180" height="245" fill="#fffbe6" stroke="#111" stroke-width="2"/>
+<text x="560" y="150" font-family="Helvetica,Arial,sans-serif" font-size="14" text-anchor="middle" font-weight="bold" fill="#111">U1  ESP32-C3</text>
+<polyline points="440,235 470,235" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="476" y="239" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">GPIO0</text>
+<text x="462" y="232" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">0</text>
+<polyline points="440,255 470,255" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="476" y="259" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">GPIO1</text>
+<text x="462" y="252" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">1</text>
+<polyline points="440,275 470,275" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="476" y="279" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">GPIO2</text>
+<text x="462" y="272" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">2</text>
+<polyline points="440,295 470,295" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="476" y="299" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">GPIO3</text>
+<text x="462" y="292" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">3</text>
+<polyline points="440,315 470,315" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="476" y="319" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">GPIO4</text>
+<text x="462" y="312" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">4</text>
+<polyline points="440,335 470,335" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="476" y="339" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">GPIO5</text>
+<text x="462" y="332" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">5</text>
+<polyline points="440,355 470,355" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="476" y="359" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">GPIO6</text>
+<text x="462" y="352" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">6</text>
+<polyline points="650,185 680,185" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="644" y="189" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#111">5V</text>
+<text x="666" y="182" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">5V</text>
+<polyline points="650,205 680,205" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="644" y="209" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#111">3V3</text>
+<text x="666" y="202" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">3.3</text>
+<polyline points="650,235 680,235" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="644" y="239" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#111">GPIO7</text>
+<text x="666" y="232" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">7</text>
+<polyline points="650,255 680,255" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="644" y="259" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#111">GPIO8</text>
+<text x="666" y="252" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">8</text>
+<polyline points="650,275 680,275" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="644" y="279" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#111">GPIO9</text>
+<text x="666" y="272" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">9</text>
+<polyline points="650,295 680,295" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="644" y="299" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#111">GPIO10</text>
+<text x="666" y="292" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">10</text>
+<polyline points="650,315 680,315" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="644" y="319" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#111">GPIO20</text>
+<text x="666" y="312" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">20</text>
+<polyline points="650,335 680,335" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="644" y="339" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#111">GPIO21</text>
+<text x="666" y="332" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">21</text>
+<polyline points="650,380 680,380" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="644" y="384" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#111">GND</text>
+<text x="666" y="377" font-family="Helvetica,Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="normal" fill="#666">G</text>
+<polyline points="362,295 440,295" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="365" y="290" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">EN</text>
+<polyline points="362,315 440,315" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="365" y="310" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">SPI2_CLK</text>
+<polyline points="362,335 440,335" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="365" y="330" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">SPI2_MOSI</text>
+<polyline points="362,355 440,355" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="365" y="350" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">DIS_D/C</text>
+<polyline points="440,275 330,275 330,560 600,560" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<circle cx="560" cy="560" r="4.5" fill="#111"/>
+<line x1="548" y1="445" x2="572" y2="445" stroke="#111" stroke-width="2.5"/>
+<text x="560" y="438" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="middle" font-weight="bold" fill="#b3261e">+3V3</text>
+<polyline points="560,445 560,477.5" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<polyline points="560,527.5 560,560" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<rect x="552" y="477.5" width="16" height="50" stroke="#111" stroke-width="2" fill="#fff"/>
+<text x="576" y="498.5" font-family="Helvetica,Arial,sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">R2</text>
+<text x="576" y="515.5" font-family="Helvetica,Arial,sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#111">4K7</text>
+<circle cx="604" cy="560" r="4" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="656" cy="560" r="4" fill="#fff" stroke="#111" stroke-width="2"/>
+<line x1="600" y1="546" x2="660" y2="546" stroke="#111" stroke-width="2"/>
+<line x1="630" y1="546" x2="630" y2="534" stroke="#111" stroke-width="2"/>
+<line x1="622" y1="534" x2="638" y2="534" stroke="#111" stroke-width="2"/>
+<text x="630" y="525" font-family="Helvetica,Arial,sans-serif" font-size="13" text-anchor="middle" font-weight="bold" fill="#111">SW1</text>
+<text x="630" y="584" font-family="Helvetica,Arial,sans-serif" font-size="10" text-anchor="middle" font-weight="normal" fill="#b3261e" font-style="italic">(sketch label: “GPIO21”)</text>
+<polyline points="660,560 720,560 720,580" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<polyline points="720,580 720,588" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<line x1="706" y1="588" x2="734" y2="588" stroke="#111" stroke-width="2"/>
+<line x1="711" y1="593" x2="729" y2="593" stroke="#111" stroke-width="2"/>
+<line x1="716" y1="598" x2="724" y2="598" stroke="#111" stroke-width="2"/>
+<polyline points="680,205 880,205 880,175" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<line x1="868" y1="175" x2="892" y2="175" stroke="#111" stroke-width="2.5"/>
+<text x="880" y="168" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="middle" font-weight="bold" fill="#b3261e">+3V3</text>
+<polyline points="680,235 790,235" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="690" y="230" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">DIS_RES</text>
+<polyline points="680,255 790,255" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="690" y="250" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">DIS_BUSY</text>
+<polyline points="680,295 790,295" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="690" y="290" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">DIS_CS</text>
+<path d="M680,269 L692,281 M680,281 L692,269" stroke="#1565c0" stroke-width="2"/>
+<path d="M680,309 L692,321 M680,321 L692,309" stroke="#1565c0" stroke-width="2"/>
+<path d="M680,329 L692,341 M680,341 L692,329" stroke="#1565c0" stroke-width="2"/>
+<polyline points="680,380 720,380 720,405" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<polyline points="720,405 720,413" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<line x1="706" y1="413" x2="734" y2="413" stroke="#111" stroke-width="2"/>
+<line x1="711" y1="418" x2="729" y2="418" stroke="#111" stroke-width="2"/>
+<line x1="716" y1="423" x2="724" y2="423" stroke="#111" stroke-width="2"/>
+<rect x="960" y="425" width="40" height="205" stroke="#111" stroke-width="2" fill="#f3f3f3"/>
+<text x="980" y="418" font-family="Helvetica,Arial,sans-serif" font-size="13" text-anchor="middle" font-weight="bold" fill="#111">P2</text>
+<text x="980" y="646" font-family="Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">Header 8 (EPD)</text>
+<text x="980" y="444" font-family="Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">8</text>
+<text x="980" y="469" font-family="Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">7</text>
+<text x="980" y="494" font-family="Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">6</text>
+<polyline points="850,490 960,490" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="855" y="485" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">SPI2_CLK</text>
+<text x="980" y="519" font-family="Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">5</text>
+<polyline points="850,515 960,515" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="855" y="510" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">SPI2_MOSI</text>
+<text x="980" y="544" font-family="Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">4</text>
+<polyline points="850,540 960,540" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="855" y="535" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">DIS_D/C</text>
+<text x="980" y="569" font-family="Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">3</text>
+<polyline points="850,565 960,565" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="855" y="560" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">DIS_RES</text>
+<text x="980" y="594" font-family="Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">2</text>
+<polyline points="850,590 960,590" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="855" y="585" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">DIS_BUSY</text>
+<text x="980" y="619" font-family="Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">1</text>
+<polyline points="850,615 960,615" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<text x="855" y="610" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1b5e20">DIS_CS</text>
+<polyline points="960,440 900,440 900,420" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<line x1="888" y1="420" x2="912" y2="420" stroke="#111" stroke-width="2.5"/>
+<text x="900" y="413" font-family="Helvetica,Arial,sans-serif" font-size="12" text-anchor="middle" font-weight="bold" fill="#b3261e">+3V3</text>
+<polyline points="960,465 828,465 828,470" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<polyline points="828,470 828,478" stroke="#111" stroke-width="2" fill="none" stroke-linecap="square"/>
+<line x1="814" y1="478" x2="842" y2="478" stroke="#111" stroke-width="2"/>
+<line x1="819" y1="483" x2="837" y2="483" stroke="#111" stroke-width="2"/>
+<line x1="824" y1="488" x2="832" y2="488" stroke="#111" stroke-width="2"/>
+</svg>
