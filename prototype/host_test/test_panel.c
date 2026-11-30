@@ -424,10 +424,17 @@ static void test_pll_override(void)
     // Frame-rate experiment (PANEL-RESEARCH.md, Faster refresh): only the
     // 0x30 byte changes, at its stock position.
     mock_bus_t mock;
-    mock_bus_init(&mock);
     hichi_epd_t panel;
+
+    // Default: 75 Hz (owner decision 2026-12-01), not the stock 50 Hz.
+    mock_bus_init(&mock);
     hichi_epd_init(&panel, &mock.bus);
-    CHECK_EQ_INT(panel.pll, HICHI_EPD_PLL_STOCK);
+    CHECK_EQ_INT(hichi_epd_update_cycle(&panel, frame), HICHI_EPD_OK);
+    CHECK(strstr(mock.trace, "data 26 26 26\ncommand 0x30\ndata 04\ncommand 0x41\n") != NULL);
+    mock_bus_free(&mock);
+
+    mock_bus_init(&mock);
+    hichi_epd_init(&panel, &mock.bus);
     panel.pll = 0x03;
     CHECK_EQ_INT(hichi_epd_update_cycle(&panel, frame), HICHI_EPD_OK);
     CHECK(strstr(mock.trace, "data 26 26 26\ncommand 0x30\ndata 03\ncommand 0x41\n") != NULL);

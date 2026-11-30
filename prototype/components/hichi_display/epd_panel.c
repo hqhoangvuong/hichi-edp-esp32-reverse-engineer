@@ -13,13 +13,14 @@ typedef struct {
 // GxEPD2_420c_GDEY0420F51 (15 commands, 32 data bytes). Meanings per the
 // HX8717-A / JD79668AA datasheets; see reverse-engineering/PANEL-RESEARCH.md.
 // Do not change these values: the waveform lives in panel OTP and these
-// voltages and VCOM belong to it.
+// voltages and VCOM belong to it. The one documented exception is the PLL
+// byte, sent from panel->pll (HICHI_EPD_PLL_DEFAULT, 75 Hz).
 static const register_write_t init_registers[] = {
     {0x00, 2, {0x0f, 0x09}},                          // PSR: 400x300, OTP LUT, defaults
     {0x01, 6, {0x07, 0x00, 0x22, 0x78, 0x0a, 0x22}},  // PWR: +-20 V gate, 15/6.4/-4 V source
     {0x03, 3, {0x10, 0x54, 0x44}},                    // POFS: power-off rail timing
     {0x06, 3, {0x26, 0x26, 0x26}},                    // BTST: booster soft start
-    {0x30, 1, {HICHI_EPD_PLL_STOCK}},                 // PLL: 50 Hz (panel->pll is sent)
+    {0x30, 1, {HICHI_EPD_PLL_STOCK}},                 // PLL: stock 50 Hz; panel->pll is sent
     {0x41, 1, {0x00}},                                // TSE: internal sensor, +0 C
     {0x50, 1, {0x37}},                                // CDI: border white, 10 Hsync
     {0x60, 2, {0x02, 0x02}},                          // undocumented (likely TCON)
@@ -196,7 +197,7 @@ void hichi_epd_init(hichi_epd_t *panel, const hichi_epd_bus_t *bus)
         .bus = bus,
         .busy_timeout_ms = HICHI_EPD_BUSY_TIMEOUT_MS,
         .initial_write = true,
-        .pll = HICHI_EPD_PLL_STOCK,
+        .pll = HICHI_EPD_PLL_DEFAULT,
     };
 }
 

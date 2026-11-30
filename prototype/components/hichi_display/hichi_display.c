@@ -132,7 +132,7 @@ static int cache_store(void *ctx, const hichi_frame_record_t *record)
 
 static esp_err_t run_region_benchmark(hichi_epd_t *panel);
 
-static const run_mode_t STOCK_RUN = {.pll = HICHI_EPD_PLL_STOCK};
+static const run_mode_t DEFAULT_RUN = {.pll = HICHI_EPD_PLL_DEFAULT};
 
 static int panel_refresh(void *ctx, const uint8_t *frame)
 {
@@ -270,7 +270,7 @@ esp_err_t hichi_display_update(const uint8_t *frame, size_t size,
                                const hichi_display_options_t *options,
                                hichi_display_outcome_t *outcome)
 {
-    return apply_frame(frame, size, STOCK_RUN, options, outcome);
+    return apply_frame(frame, size, DEFAULT_RUN, options, outcome);
 }
 
 esp_err_t hichi_display_show(const uint8_t *frame, size_t size, bool *refreshed)
@@ -279,7 +279,7 @@ esp_err_t hichi_display_show(const uint8_t *frame, size_t size, bool *refreshed)
         return ESP_ERR_INVALID_ARG;
     }
     hichi_display_outcome_t outcome;
-    const esp_err_t result = apply_frame(frame, size, STOCK_RUN, NULL, &outcome);
+    const esp_err_t result = apply_frame(frame, size, DEFAULT_RUN, NULL, &outcome);
     *refreshed = result == ESP_OK && outcome == HICHI_DISPLAY_REFRESHED;
     return result;
 }
@@ -289,8 +289,8 @@ esp_err_t hichi_display_frame_rate_test(const uint8_t *frame, size_t size, uint8
     if (pll > HICHI_EPD_PLL_MAX) {
         return ESP_ERR_INVALID_ARG;
     }
-    ESP_LOGW(TAG, "Frame-rate experiment: PLL 0x%02x instead of stock 0x%02x", pll,
-             HICHI_EPD_PLL_STOCK);
+    ESP_LOGW(TAG, "Frame-rate experiment: PLL 0x%02x instead of default 0x%02x", pll,
+             HICHI_EPD_PLL_DEFAULT);
     const run_mode_t mode = {.force = true, .pll = pll};
     hichi_display_outcome_t outcome;
     return apply_frame(frame, size, mode, NULL, &outcome);
@@ -298,7 +298,7 @@ esp_err_t hichi_display_frame_rate_test(const uint8_t *frame, size_t size, uint8
 
 esp_err_t hichi_display_benchmark(const uint8_t *frame, size_t size)
 {
-    const run_mode_t mode = {.benchmark = true, .force = true, .pll = HICHI_EPD_PLL_STOCK};
+    const run_mode_t mode = {.benchmark = true, .force = true, .pll = HICHI_EPD_PLL_DEFAULT};
     hichi_display_outcome_t outcome;
     return apply_frame(frame, size, mode, NULL, &outcome);
 }

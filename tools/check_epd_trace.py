@@ -42,8 +42,10 @@ ORDER = ['reset', 'init', 'ram_write', 'refresh', 'power_off', 'sleep']
 # reset"; hardware-tested prototype order).
 PRELUDE = ['gpio 3 1', 'delay 100']
 
-# Intentional, documented departures from the stock sequence. Each inserts
-# `line` immediately before the first occurrence of `before`.
+# Intentional, documented departures from the stock sequence. A deviation
+# either inserts `line` immediately before the first occurrence of `before`,
+# or replaces the line right after the first occurrence of `after`. That line
+# must equal `was`, so a change in the evidence still fails here.
 DEVIATIONS = [
     {
         'before': 'command 0x07',
@@ -51,6 +53,15 @@ DEVIATIONS = [
         'why': 'Good Display GDEY042F51 reference waits >= 100 ms after power off '
                'before deep sleep ("necessary"); stock does not. '
                'See reverse-engineering/PANEL-RESEARCH.md.',
+    },
+    {
+        'after': 'command 0x30',
+        'was': 'data 02',
+        'now': 'data 04',
+        'why': 'PLL 75 Hz instead of stock 50 Hz: refresh 13.9 s instead of 21.0 s. '
+               'On the original unit the 75 Hz image looked the same as 50 Hz, and '
+               'the owner chose it on 2026-12-01. Untested at low temperature. See '
+               'reverse-engineering/PANEL-RESEARCH.md, "Faster refresh".',
     },
 ]
 
@@ -85,8 +96,14 @@ def expected_trace(evidence):
             else:
                 raise SystemExit(f'FAIL: unknown step type {kind!r} in {name}')
     for deviation in DEVIATIONS:
-        index = lines.index(deviation['before'])
-        lines.insert(index, deviation['line'])
+        if 'before' in deviation:
+            lines.insert(lines.index(deviation['before']), deviation['line'])
+            continue
+        index = lines.index(deviation['after']) + 1
+        if lines[index] != deviation['was']:
+            raise SystemExit(f"FAIL: deviation expects {deviation['was']!r} after "
+                             f"{deviation['after']!r}, evidence gives {lines[index]!r}")
+        lines[index] = deviation['now']
     return lines
 
 

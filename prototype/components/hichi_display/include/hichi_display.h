@@ -42,11 +42,12 @@ typedef struct {
 // sleep and starts anew after any other reset. If the frame matches, the
 // record is from the current run and younger than the maximum age, the panel
 // is not touched. So the first update after a reset always refreshes, and a
-// clock that went backwards counts as expired. Otherwise the stock
-// cold-boot sequence runs (reset, init, white RAM fill, frame, full refresh
-// ~21 s, power off, 100 ms settle, hibernate, GPIO3 low) and the record is
-// saved. A BUSY timeout (50 s) stops the sequence without further panel
-// commands. options may be NULL for defaults (temperature unknown).
+// clock that went backwards counts as expired. Otherwise the stock cold-boot
+// sequence runs with two documented deviations (reset, init with PLL 75 Hz,
+// white RAM fill, frame, full refresh ~14 s, power off, 100 ms settle,
+// hibernate, GPIO3 low) and the record is saved. A BUSY timeout (50 s) stops
+// the sequence without further panel commands. options may be NULL for
+// defaults (temperature unknown).
 esp_err_t hichi_display_update(const uint8_t *frame, size_t size,
                                const hichi_display_options_t *options,
                                hichi_display_outcome_t *outcome);
@@ -57,10 +58,9 @@ esp_err_t hichi_display_show(const uint8_t *frame, size_t size, bool *refreshed)
 
 // Diagnostic for the frame-rate experiment (reverse-engineering/
 // PANEL-RESEARCH.md, "Faster refresh"). One full stock update in which only
-// the PLL byte (0x30) is pll instead of 0x02; pll must be 0..7 (FR[2:0],
-// dynamic frame rate off). The frame record is invalidated, so the next
-// hichi_display_update() refreshes. Not for normal use: the panel's waveform
-// is tuned for 50 Hz.
+// the PLL byte (0x30) is pll instead of the default 0x04; pll must be 0..7
+// (FR[2:0], dynamic frame rate off). The frame record is invalidated, so the
+// next hichi_display_update() refreshes. Not for normal use.
 esp_err_t hichi_display_frame_rate_test(const uint8_t *frame, size_t size, uint8_t pll);
 
 // Runs a full baseline and six paced 40 x 40 region tests. The baseline must
