@@ -104,6 +104,8 @@ The diagnostic draws a full baseline, then updates a 40 × 40 square starting at
 
 On the original Hichi, the full-screen baseline took **21,012 ms**. The six region updates took **20,998–21,002 ms** of BUSY time across all black/white, red, and yellow transitions. Power-off took 160 ms and the benchmark sent hibernate. The normal app uses full refresh because the region path missed the 10-second target. Visual artifact observations remain separate from the serial timings.
 
+On 2026-12-01, with owner approval, the benchmark was re-run at the 75 Hz default with the GPIO fix. Baseline **13,948 ms**; the six region updates took **13,932–13,936 ms**; power-off 154 ms; no GPIO warnings. The region path is still as slow as a full refresh at the faster frame rate, as the datasheets' full gate scan predicts. The owner reports a thin ghosting border around the square after the region updates (*owner report*, by eye). Possible cause: fringe fields at the window edge partly drive the neighbouring pixels, which are not refreshed (*inference*). One full refresh (`gfx_demo`, 13,950 ms) cleared the border completely (*owner report*). Region updates are therefore not used: they are no faster, and they leave edge ghosts that need a full refresh to clear. `gfx_demo` is installed on the Hichi.
+
 A host test of the actual cache control flow injected a refresh failure after cache invalidation. A subsequent call with the old image performed a full update. This test used mocked NVS and panel operations.
 
 ## Normal driver acceptance on COM4
