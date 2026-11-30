@@ -143,6 +143,15 @@ static void bus_busy_report(void *ctx, const char *phase, uint32_t elapsed_ms, b
     }
 }
 
+// gpio_config() reserves output pins until gpio_reset_pin(), and ESP-IDF 6.1
+// warns "conflict found for GPIO[n]" when a reserved pin is configured again.
+// Releasing on close would need gpio_reset_pin(), which turns on the pull-up
+// and would lift GPIO3 (role unverified) after the stock firmware set it low.
+// So the pins are configured once per boot. This flag and ESP-IDF's
+// reservation mask are both ordinary RAM, so on the device they reset
+// together on every boot, deep-sleep wake included.
+static bool s_gpio_configured;
+
 static esp_err_t setup_gpio(void)
 {
     const gpio_config_t outputs = {
@@ -162,11 +171,12 @@ static esp_err_t setup_gpio(void)
     if (result == ESP_OK) {
         result = gpio_set_level(PIN_RESET, 1);
     }
-    if (result == ESP_OK) {
+    if (result == ESP_OK && !s_gpio_configured) {
         result = gpio_config(&outputs);
-    }
-    if (result == ESP_OK) {
-        result = gpio_config(&busy_input);
+        if (result == ESP_OK) {
+            result = gpio_config(&busy_input);
+        }
+        s_gpio_configured = result == ESP_OK;
     }
     return result;
 }

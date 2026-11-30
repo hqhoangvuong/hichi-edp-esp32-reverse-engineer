@@ -95,6 +95,17 @@ const char *esp_err_to_name(esp_err_t code)
 // ---- GPIO ----
 esp_err_t gpio_config(const gpio_config_t *cfg)
 {
+    // ESP-IDF 6.1 reserves output pins in gpio_config() and warns "conflict
+    // found for GPIO[n]" when one is configured again; only gpio_reset_pin()
+    // releases it (esp_driver_gpio/src/gpio.c). The mask lives in RAM, like
+    // the driver's own state, so it lasts for the whole host process.
+    static uint64_t reserved;
+    if (cfg->mode == GPIO_MODE_OUTPUT) {
+        if (reserved & cfg->pin_bit_mask) {
+            fail("gpio_config on an already reserved output pin");
+        }
+        reserved |= cfg->pin_bit_mask;
+    }
     for (int pin = 0; pin < 32; ++pin) {
         if (cfg->pin_bit_mask & (1ULL << pin)) {
             configured_output[pin] = cfg->mode == GPIO_MODE_OUTPUT;
