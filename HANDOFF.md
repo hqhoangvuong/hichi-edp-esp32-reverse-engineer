@@ -1,0 +1,141 @@
+# Hichi Smart Weather — engineering hand-off
+
+**Date:** 2026-11-29  
+**Status:** Verified flash extraction; static triage complete; Ghidra import working; driver reconstruction pending.  
+**Goal:** Build a maintainable replacement firmware for the existing ESP32-C3 weather/calendar/photo display, starting with a verified e-paper driver. Exact original source recovery is not required.
+
+## 1. Start here
+
+This document consolidates the investigation, seller schematic, user-reported hardware details and extraction logs. The uploaded dump, extracted application and HTML templates were rechecked during preparation. See `reverse-engineering/EVIDENCE.md` for offsets, hashes and reproduction instructions, `reverse-engineering/DISPLAY-DRIVER.md` for the first task, `reverse-engineering/WEB-AND-APP.md` for recovered behavior, and `AGENTS.md` for the coding-agent instructions.
+
+Confidence conventions: **verified** = directly observed in the binary, schematic or successful user log (identify which); **inferred** = evidence supports but does not prove behavior; **unknown** = needs disassembly, hardware measurement or documentation. A seller schematic is not a physical continuity measurement.
+
+### Current state
+
+| Milestone | State |
+|---|---|
+| Inspect security / extract full flash | Complete, user logs |
+| Verify full dump against flash | Complete, digest matched in esptool |
+| Partition and application image integrity | Complete, independently checked |
+| Framework and application identity | Identified from binary |
+| Recover embedded web templates | Complete, byte-for-byte match |
+| Seller schematic / GPIO map | Available, physical validation pending |
+| Rebuild ESP32 loader / import in Ghidra | User confirmed successful |
+| Ghidra automatic analysis / memory map verification | Not confirmed |
+| MCP server installation and connection | Not confirmed |
+| E-paper controller and driver sequence | Unknown; top priority |
+| Replacement firmware / hardware tests | Not started |
+
+## 2. Hardware and acquisition
+
+- ESP32-C3 (QFN32), silicon revision v0.4, RISC-V 32-bit RV32IMC, 160 MHz, 40 MHz crystal, Wi-Fi/BLE, 4 MiB embedded XMC flash.
+- Windows COM4, native USB Serial/JTAG, esptool v5.3.1. Secure Boot disabled; Flash Encryption disabled; SPI_BOOT_CRYPT_CNT = 0x0; reported security flags = 0x00000000.
+- The stub flasher repeatedly failed at 0x54000 with `Packet content transfer stopped`. Bypassing it using the ROM loader succeeded. The exact underlying transport bug was not established.
+- The full 4,194,304-byte read took 296.2 seconds (reported 113.3 kbit/s); subsequent `verify-flash` reported digest matched. No flash writes were needed.
+
+Reproduction commands (PowerShell, read-only):
+
+```powershell
+python -m esptool --chip esp32c3 --port COM4 --no-stub get-security-info
+python -m esptool --chip esp32c3 --port COM4 --no-stub read-flash --flash-size 4MB 0x0 0x400000 firmware.bin
+python -m esptool --chip esp32c3 --port COM4 verify-flash 0x0 firmware.bin
+Get-FileHash firmware.bin -Algorithm SHA256
+```
+
+Keep two private copies of the verified full dump. Do not overwrite the original or erase NVS. No eFuse writes, flash writes, OTA tests or hardware alterations on the reference unit without owner approval. A full flash dump can contain credentials and device-specific settings. Keep binary artifacts and raw decompiler exports local/private and out of Git; do not print embedded secrets. A restore should only be attempted with explicit approval, using the verified backup and the original device; it is not yet tested.
+
+## 3. Board configuration
+
+Source: seller schematic `IMG_1228.jpeg` (rotated inspection copy available). The EPD ribbon marking was supplied by the owner: **HINK-E042A11-FPC-A0, 4.2 inch B/W/R**. Resolution 400 x 300 is verified from the firmware's image uploader, not from a manufacturer datasheet. Exact panel/controller/variant not confirmed.
+
+| Function | GPIO | Direction / notes |
+|---|---:|---|
+| NTC temperature ADC | 0 | Analog input; NTC upper leg |
+| Battery voltage ADC | 1 | Analog input; 10k/10k divider |
+| Button | 2 | Drawn to GPIO2, active low, 4.7k pull-up; conflicting GPIO21 text beside switch; verify physically and in binary |
+| EN label | 3 | Ambiguous standalone label; do not drive until clarified |
+| EPD SCK | 4 | Output |
+| EPD MOSI | 5 | Output |
+| EPD DC | 6 | Output |
+| EPD RESET | 7 | Output |
+| EPD BUSY | 8 | Input; polarity unknown |
+| GPIO9 | 9 | No external connection shown; boot strap |
+| EPD CS | 10 | Output |
+| GPIO20/21 | 20/21 | Marked unconnected at module symbol; verify button inconsistency |
+
+GPIO2, GPIO8 and GPIO9 are ESP32-C3 strapping pins: avoid changing external levels during reset. Native USB is already functional; avoid interfering with USB Serial/JTAG. No display MISO shown.
+
+**P2 display connector:** 1=CS/GPIO10, 2=BUSY/GPIO8, 3=RESET/GPIO7, 4=DC/GPIO6, 5=MOSI/GPIO5, 6=SCK/GPIO4, 7=GND, 8=3.3V. Confirm actual connector orientation before probing. P1: pin 1 GND; pin 2 VBat goes to the board's 5V-labelled input and divider. Board regulator, charging circuit, allowable supply range and battery chemistry are not specified; do not infer charging or voltage limits from the drawing.
+
+### Battery measurement
+
+R1 = 10 kΩ (VBat to ADC), R3 = 10 kΩ (ADC to ground). Ideal VBat = 2 × VADC. At 4.2 V the divider alone draws 210 µA. Validate supply range, ADC attenuation, ADC calibration and resistor tolerance against a multimeter. `analogReadMilliVolts(1)` with appropriate attenuation is a starting point, not recovered code. The divider current is continuous if VBat is connected; actual total sleep current remains unknown.
+
+### Thermistor
+
+NTC 100 kΩ from 3.3 V to GPIO0; R4 = 100 kΩ to ground. With measured supply VCC and valid ADC voltage:
+
+```
+Rntc = 100000 * (VCC / Vadc - 1)
+T_celsius = 1 / (1/298.15 + ln(Rntc / 100000) / B) - 273.15
+```
+
+Assumed R25 = 100 kΩ and B = 3950 K are provisional (B unknown; verify R25 rating too). Recover original ADC sampling, attenuation, conversion constants and offset logic. At nominal 25 °C, expected ADC input is about half the supply. Reject out-of-range or saturated readings; account for ESP32-C3 ADC input range and high-impedance divider, and calibrate against a reference thermometer. Firmware control panel has a temperature offset field.
+
+## 4. Firmware and memory map
+
+The application is identifiable as Hichi Smart Weather. Arduino-ESP32 3.3.2 is evidenced by compiled source paths. The app descriptor contains project `arduino-lib-builder`, version `487f743`, ESP-IDF `v5.5.1-255-g07e9bf4970`, date `Sep 30 2025`, time `12:17:04`. These can be SDK/library build metadata rather than the product build date. The original C++ project layout and symbols are not recovered.
+
+| Partition | Offset | Size | Observation |
+|---|---|---|---|
+| Bootloader region | 0x000000 | 0x8000 | Before partition table; region size, not actual image length |
+| Partition table sector | 0x008000 | 0x1000 | MD5 verified |
+| nvs | 0x009000 | 0x5000 | Nonempty; private |
+| otadata | 0x00E000 | 0x2000 | Nonempty |
+| app0 | 0x010000 | 0x1E0000 | Only populated app slot; image length 0x142740 |
+| app1 | 0x1F0000 | 0x1E0000 | All 0xFF |
+| spiffs | 0x3D0000 | 0x20000 | LittleFS signature; nonempty |
+| coredump | 0x3F0000 | 0x10000 | All 0xFF |
+
+Application entry = `0x403807E4`. Import `hichi-app0.bin` for focused application analysis, or inspect existing full dump import. Application binary is 1,320,768 bytes. Do not map raw flash offsets as runtime addresses.
+
+| Segment start | Size | Offset in application file | Interpretation |
+|---|---|---|---|
+| 0x3C100020 | 0x39B5C | 0x000020 | Flash read-only data |
+| 0x3FC91400 | 0x3468 | 0x039B84 | DRAM |
+| 0x40380000 | 0x3024 | 0x03CFF4 | IRAM code |
+| 0x42000020 | 0xF438C | 0x040020 | Flash executable code |
+| 0x40383024 | 0xE224 | 0x1343B4 | IRAM code |
+| 0x50000000 | 0x14 | 0x1425E0 | RTC memory |
+| 0x50000018 | 0x114 | 0x1425FC | RTC memory |
+
+## 5. Ghidra / agent setup
+
+- Ghidra 12.2 (build 2026-Oct-16), Eclipse Adoptium JDK 25.0.5.1, Windows. Initially the ESP32 loader raised `AbstractMethodError` for `load(Program, Loader.ImporterSettings)` due to loader API mismatch. Rebuilt source against installed Ghidra. A missing `gradle-wrapper.jar` caused `GradleWrapperMain` ClassNotFoundException during setup; the owner subsequently reported successful compilation, import and viewing. No further rebuild is necessary if working. The exact installed extension commit and Gradle version were not confirmed; record them locally.
+- Loader: https://github.com/dynacylabs/ghidra-esp32-flash-loader . Retain the locally working ZIP and record its hash, source commit and build command. If needed use Ghidra's native RISC-V ELF import with correctly mapped segments as a fallback; no ELF has been generated.
+- Open Window > Memory Map; compare against above. Navigate to entry using G; check architecture and valid instructions; run Auto Analyze and save. ROM ELF and peripheral blocks may be additional. The user has not supplied a screenshot or analysis results yet.
+- Suggested MCP extension: https://github.com/symgraph/GhidrAssistMCP/releases . Previous recommendation was a Ghidra 12.2-compatible build; check the actual release, instructions and supported transport before installing. Installation and connectivity are not verified. Bind to loopback only; do not expose to LAN. Keep server read-only initially where possible and use a duplicate analysis project for annotations.
+- If the MCP server advertises Streamable HTTP at `http://127.0.0.1:8080/mcp`, configure Windows Codex using `codex mcp add ghidra --url http://127.0.0.1:8080/mcp` and verify via `codex mcp list` and a read-only call (list functions or inspect program). Use actual server endpoint if different. Windows-native Codex is simplest; WSL2 loopback may need network configuration. Antigravity CLI is another option if it supports the server transport; no configuration was tested.
+- Reference libraries: https://github.com/espressif/arduino-esp32 (3.3.2), https://github.com/espressif/esp-idf (5.5 lineage), https://github.com/ZinggJM/GxEPD2 (candidate controllers). Compare versions and licenses; do not assume an identical panel or SDK build.
+
+## 6. Development plan and gates
+
+| Phase | Deliverable / exit criteria |
+|---|---|
+| 0. Evidence setup | Hash inputs, confirm memory map, auto-analysis, MCP connection (or manual alternative), clean private working repo |
+| 1. Display reverse engineering | Address-backed command/data traces, SPI mode/rate, BUSY polarity, reset timings, controller-family evidence, image format, refresh and sleep commands; corroborate with capture or verified datasheet where possible |
+| 2. Display bring-up | Minimal Arduino firmware on spare equivalent hardware; known safe init/refresh; render all-white, black and red test regions and asymmetric orientation pattern; no hangs; sleep verified |
+| 3. Sensors and wake | Calibrated battery and NTC readings; confirm button GPIO and wake behavior; measure idle/deep sleep current |
+| 4. Storage and graphics | Validated image format, LittleFS and versioned config; test image decode/render and error recovery |
+| 5. Application | Weather + Vietnamese lunar/Gregorian calendar + photo modes; Wi-Fi provisioning; offline handling; scheduling; comparison with stock device |
+| 6. OTA / hardening | Authenticated configuration, HTTPS, bounded requests, credential protection, rollback/recovery strategy, tests and documented flashing; only after owner approval on test hardware |
+
+Proposed framework: Arduino-ESP32 3.3.2 initially to match recovered build, using Arduino CLI or a PlatformIO environment that actually supports that core and target. Pin versions after a build test; official PlatformIO platform compatibility with this specific Arduino version is not assumed. Keep ESP-IDF migration optional. Use a custom driver if no compatible library can be proven; avoid speculative waveform changes.
+
+Suggested repo structure (proposal, not recovered): `src/display`, `src/sensors`, `src/weather`, `src/calendar`, `src/networking`, `src/webserver`, `src/storage`, `src/power`, `include`, `data`, `test`, `reverse-engineering`, `evidence/private` (ignored). Use new or appropriately licensed code/assets. Original frontend templates are evidence, not automatically licensed for redistribution.
+
+Optional later improvements (not baseline requirements): Open-Meteo as alternative to OpenWeatherMap, HTTPS, secure local configuration, Home Assistant/MQTT, configurable layouts, better power scheduling, offline fallback. Keep compatibility and safety first.
+
+## 7. Immediate next action
+
+Connect Ghidra MCP, or use manual Ghidra analysis, and follow `reverse-engineering/DISPLAY-DRIVER.md`. **Do not write replacement display commands until the original sequence is understood.** The first agent output should be a reproducible evidence-backed driver report, not a full firmware project.

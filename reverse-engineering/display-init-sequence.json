@@ -1,0 +1,613 @@
+{
+  "status": "statically_recovered_hardware_unverified",
+  "controller": null,
+  "controller_candidate": "HX8717, strong full-sequence source match",
+  "spi": {
+    "frequency_hz": 4000000,
+    "mode": 0,
+    "bit_order": "MSB_FIRST",
+    "sck_gpio": 4,
+    "mosi_gpio": 5,
+    "miso_gpio": null,
+    "cs_gpio": 10,
+    "dc_gpio": 6,
+    "source": "0x420025ca / 0x420151cc / 0x42013942"
+  },
+  "busy_gpio": 8,
+  "busy_active_level": 0,
+  "sequences": {
+    "reset": [
+      {
+        "type": "gpio",
+        "gpio": 7,
+        "level": 1,
+        "condition": "stock base init (push-pull)",
+        "source": "0x42015258",
+        "confidence": "static"
+      },
+      {
+        "type": "delay_ms",
+        "value": 10,
+        "condition": "stock base init (push-pull)",
+        "source": "0x42015258",
+        "confidence": "static"
+      },
+      {
+        "type": "gpio",
+        "gpio": 7,
+        "level": 0,
+        "condition": "stock base init (push-pull)",
+        "source": "0x42015258",
+        "confidence": "static"
+      },
+      {
+        "type": "delay_ms",
+        "value": 2,
+        "condition": "stock base init (push-pull)",
+        "source": "0x42015258",
+        "confidence": "static"
+      },
+      {
+        "type": "gpio",
+        "gpio": 7,
+        "level": 1,
+        "condition": "stock base init (push-pull)",
+        "source": "0x42015258",
+        "confidence": "static"
+      },
+      {
+        "type": "delay_ms",
+        "value": 10,
+        "condition": "stock base init (push-pull)",
+        "source": "0x42015258",
+        "confidence": "static"
+      },
+      {
+        "type": "gpio",
+        "gpio": 7,
+        "level": 1,
+        "condition": "RESET available and (hibernating or initial_write)",
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "delay_ms",
+        "value": 20,
+        "condition": "RESET available and (hibernating or initial_write)",
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "gpio",
+        "gpio": 7,
+        "level": 0,
+        "condition": "RESET available and (hibernating or initial_write)",
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "delay_ms",
+        "value": 2,
+        "condition": "RESET available and (hibernating or initial_write)",
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "gpio",
+        "gpio": 7,
+        "level": 1,
+        "condition": "RESET available and (hibernating or initial_write)",
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "delay_ms",
+        "value": 2,
+        "condition": "RESET available and (hibernating or initial_write)",
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "wait_busy",
+        "fallback_ms": 100,
+        "timeout_us": 50000000,
+        "condition": "after conditional register-init reset",
+        "source": "0x420158e8",
+        "confidence": "static"
+      }
+    ],
+    "init": [
+      {
+        "type": "command",
+        "value": 0,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          15,
+          9
+        ],
+        "command": 0,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 1,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          7,
+          0,
+          34,
+          120,
+          10,
+          34
+        ],
+        "command": 1,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 3,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          16,
+          84,
+          68
+        ],
+        "command": 3,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 6,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          38,
+          38,
+          38
+        ],
+        "command": 6,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 48,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          2
+        ],
+        "command": 48,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 65,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          0
+        ],
+        "command": 65,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 80,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          55
+        ],
+        "command": 80,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 96,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          2,
+          2
+        ],
+        "command": 96,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 97,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          1,
+          144,
+          1,
+          44
+        ],
+        "command": 97,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 101,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "command": 101,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 130,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          173
+        ],
+        "command": 130,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 231,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          28
+        ],
+        "command": 231,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 227,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          34
+        ],
+        "command": 227,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 224,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          0
+        ],
+        "command": 224,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 233,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          1
+        ],
+        "command": 233,
+        "source": "0x420158e8",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 4,
+        "condition": "panel power flag clear",
+        "source": "0x42015842",
+        "confidence": "static"
+      },
+      {
+        "type": "wait_busy",
+        "fallback_ms": 100,
+        "timeout_us": 50000000,
+        "condition": "after power-on command",
+        "source": "0x42015842",
+        "confidence": "static"
+      }
+    ],
+    "ram_write": [
+      {
+        "type": "delay_ms",
+        "value": 1,
+        "source": "0x4201603e",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 16,
+        "condition": "initial_write flag set; after register initialization",
+        "source": "0x42015b0a",
+        "confidence": "static"
+      },
+      {
+        "type": "buffer_write",
+        "command": 16,
+        "count": 30000,
+        "fill": 85,
+        "condition": "initial clear called with 0xff",
+        "source": "0x42015b0a",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 131,
+        "condition": "full 400×300 transfer",
+        "source": "0x420156a2",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          0,
+          0,
+          1,
+          143,
+          0,
+          0,
+          1,
+          43,
+          1
+        ],
+        "command": 131,
+        "condition": "full 400×300 transfer",
+        "source": "0x420156a2",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 16,
+        "source": "0x4201603e",
+        "confidence": "static"
+      },
+      {
+        "type": "buffer_write",
+        "command": 16,
+        "count": 30000,
+        "condition": "full frame, stock native transfer flags",
+        "packing": "four 2-bit indices per byte, MSB pixel first; top-to-bottom",
+        "source": "0x4201603e",
+        "confidence": "static"
+      },
+      {
+        "type": "delay_ms",
+        "value": 1,
+        "source": "0x4201603e",
+        "confidence": "static"
+      }
+    ],
+    "refresh": [
+      {
+        "type": "command",
+        "value": 131,
+        "condition": "normal full-refresh wrapper",
+        "source": "0x4201574a",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          0,
+          0,
+          1,
+          143,
+          0,
+          0,
+          1,
+          43,
+          1
+        ],
+        "command": 131,
+        "condition": "normal full-refresh wrapper",
+        "source": "0x4201574a",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 80,
+        "condition": "normal full refresh",
+        "source": "0x42015640",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          55
+        ],
+        "command": 80,
+        "condition": "normal full refresh",
+        "source": "0x42015640",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 80,
+        "condition": "partial-update argument nonzero",
+        "source": "0x42015640",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          151
+        ],
+        "command": 80,
+        "condition": "partial-update argument nonzero",
+        "source": "0x42015640",
+        "confidence": "static"
+      },
+      {
+        "type": "command",
+        "value": 18,
+        "source": "0x42015640",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          0
+        ],
+        "command": 18,
+        "source": "0x42015640",
+        "confidence": "static"
+      },
+      {
+        "type": "delay_ms",
+        "value": 1,
+        "source": "0x42015640",
+        "confidence": "static"
+      },
+      {
+        "type": "wait_busy",
+        "fallback_ms": 30000,
+        "timeout_us": 50000000,
+        "condition": "after display refresh command",
+        "source": "0x42015640",
+        "confidence": "static"
+      }
+    ],
+    "power_off": [
+      {
+        "type": "command",
+        "value": 2,
+        "condition": "panel power flag set",
+        "source": "0x42015876",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          0
+        ],
+        "command": 2,
+        "condition": "panel power flag set",
+        "source": "0x42015876",
+        "confidence": "static"
+      },
+      {
+        "type": "wait_busy",
+        "fallback_ms": 100,
+        "timeout_us": 50000000,
+        "condition": "after power-off command",
+        "source": "0x42015876",
+        "confidence": "static"
+      }
+    ],
+    "sleep": [
+      {
+        "type": "command",
+        "value": 7,
+        "condition": "after power-off helper, if RESET available",
+        "source": "0x420158b4",
+        "confidence": "static"
+      },
+      {
+        "type": "data",
+        "bytes": [
+          165
+        ],
+        "command": 7,
+        "condition": "after power-off helper, if RESET available",
+        "source": "0x420158b4",
+        "confidence": "static"
+      },
+      {
+        "type": "delay_ms",
+        "value": 100,
+        "source": "0x42007ce0",
+        "confidence": "static"
+      },
+      {
+        "type": "gpio",
+        "gpio": 3,
+        "level": 0,
+        "condition": "application GPIO3 enable flag set",
+        "source": "0x42007ce0",
+        "confidence": "static"
+      },
+      {
+        "type": "delay_ms",
+        "value": 500,
+        "source": "0x42007ce0",
+        "confidence": "static"
+      }
+    ]
+  },
+  "owner_observations": ["Owner observed red, white, black and yellow on the installed stock display"],
+  "stock_upload_test": {"status": "passed_visual_comparison", "pattern": "display-test-pattern.png", "photo": "display-test-pattern-result.jpg", "palette_by_index": ["black", "white", "yellow", "red"], "orientation": "matches source pattern"},
+  "unknowns": [
+    "Specific physical panel variant",
+    "Wire timing, measured clock and BUSY duration",
+    "Physical role of GPIO3",
+    "Exact imported analysis completion flag and full mapped image digest"
+  ]
+}

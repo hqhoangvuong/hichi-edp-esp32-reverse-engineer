@@ -1,0 +1,6 @@
+/build/
+/build-region/
+/sdkconfig.region
+/sdkconfig.region.old
+/sdkconfig
+/sdkconfig.old

@@ -1,0 +1,11 @@
+evidence/private/
+*.bin
+*.elf
+*.sr
+*.gpr
+*.rep/
+*.gzf
+*.zip
+.env
+.env.*
+reverse-engineering/decompiled/
