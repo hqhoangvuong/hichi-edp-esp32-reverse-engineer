@@ -119,4 +119,5 @@ On 2026-11-30, with owner approval, three app-only flashes at 0x10000 verified s
 On 2026-12-01, with owner approval, the display app with the clock-run fix was flashed app-only and checked:
 
 4. **First boot.** The old `frame_v2` record was replaced. Call 1 refreshed (21,010 ms; power-off 160 ms) and stored `frame_v3`. Call 2 skipped.
-5. **Watchdog reset, no flash.** The update started at the same uptime as before (`reset` logged at 3,429 ms in both boots), which is the case that was wrongly skipped in run 3. Call 1 now refreshed (21,012 ms), and call 2 skipped. The fix works on hardware. The display app with the fix is installed on the Hichi.
+5. **Watchdog reset, no flash.** The update started at the same uptime as before (`reset` logged at 3,429 ms in both boots), which is the case that was wrongly skipped in run 3. Call 1 now refreshed (21,012 ms), and call 2 skipped. The fix works on hardware.
+6. **[`gfx_demo`](gfx_demo/main/gfx_demo.c), rebuilt with the fix.** Refresh 21,018 ms, power-off 160 ms, `Panel hibernated`, then `Demo screen refreshed and digest saved`. The frame comes from the same `demo_screen.c` the host renders to `host_test/build/demo_screen.bin` (SHA-256 `e0d8545d…01e263ac`); the owner compared the screen with that file in `tools/epd-preview.html` and reported that it matches. `gfx_demo` is now installed on the Hichi.
