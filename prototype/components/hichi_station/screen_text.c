@@ -131,3 +131,10 @@ void station_fit_label(const hichi_font_t *font, const char *text, int max_width
     }
     out[0] = '\0';
 }
+
+void station_clock_not_set_texts(const char **title, const char **line1, const char **line2)
+{
+    *title = "Clock not set";
+    *line1 = "Waiting for Wi-Fi to get the time.";
+    *line2 = "Next try in 15 minutes.";
+}
