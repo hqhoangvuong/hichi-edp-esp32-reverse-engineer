@@ -76,7 +76,7 @@ nets:
     requires: [rtc_gpio]
     evidence:
       - "seller_schematic: wired to GPIO2, but text 'GPIO21' beside the switch (see Q1)"
-      - "hardware_test 2026-12-01: prototype/station button probe; GPIO2 read low while the owner pressed SW1 (5, 66 and 57 of 600 samples in three 30 s windows), GPIO21 never (0 of 600)"
+      - "hardware_test 2026-12-01: prototype/station button probe; GPIO2 read low while the owner pressed SW1 (5, 66, 57 and 54 of 600 samples in four 30 s windows; 0 in five idle windows), GPIO21 never (0 of 600 in all nine)"
   EN:
     kind: digital
     desc: >-

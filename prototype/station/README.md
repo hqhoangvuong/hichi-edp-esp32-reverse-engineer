@@ -38,4 +38,4 @@ With owner approval, the app was flashed app-only at 0x10000 on COM4 (273,088 by
 
 - Refresh: `full refresh: BUSY released after 13944 ms`, power-off 154 ms; the app logged `Sample screen refreshed in 15234 ms` (reset, init, transfer, refresh, power-off and settle) (*hardware test*).
 - Screen: the owner reports the screen is sharp, including the 9 px text (weekday row, "INDOOR", event names) (*owner report*).
-- Button: while the owner pressed the button, GPIO2 read low in 5, 66 and 57 of 600 samples in three 30-second windows; GPIO21 read low in none (*hardware test*). **The button is on GPIO2.** This settles Q1 in `reverse-engineering/schematic.yaml` and S-04 in `SCHEMATIC-REVIEW.md`, and leaves GPIO20/21 free for the I2C bus of plan 3.
+- Button: while the owner pressed the button, GPIO2 read low in 5, 66, 57 and 54 of 600 samples in four 30-second windows and in none of the five windows that followed without presses; GPIO21 read low in none of the nine (*hardware test*). **The button is on GPIO2.** This settles Q1 in `reverse-engineering/schematic.yaml` and S-04 in `SCHEMATIC-REVIEW.md`, and leaves GPIO20/21 free for the I2C bus of plan 3.
