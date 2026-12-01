@@ -36,6 +36,7 @@ test: $(BUILD)/test_panel $(BUILD)/test_esp32_layer $(BUILD)/test_controller_id 
 	$(BUILD)/test_controller_id
 	$(BUILD)/test_gfx
 	for t in $(STATION_TESTS); do $(BUILD)/$$t || exit 1; done
+	python3 -I $(ROOT)/tools/test_gen_lunar_holidays.py
 	node $(ROOT)/tools/test_epd_preview.mjs $(BUILD)/test_pattern.bin
 
 demo: $(BUILD)/render_demo
