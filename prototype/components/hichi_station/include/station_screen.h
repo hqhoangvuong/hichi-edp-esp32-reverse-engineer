@@ -24,6 +24,7 @@ typedef enum {
 typedef struct {
     station_weather_mode_t mode;
     bool stale;                            // fetched more than 2 h ago
+    station_date_t fetched_date;           // local date of the fetch
     uint8_t fetched_hour, fetched_minute;  // local time of the fetch
     int8_t temp_c;                         // current temperature (CURRENT only)
     int8_t high_c, low_c;                  // today's (CURRENT) or tomorrow's (TOMORROW)
@@ -53,7 +54,9 @@ void station_header_text(station_date_t d, char *out, size_t size);
 void station_month_title(int year, int month, char *out, size_t size);
 // "Today: X", "Tomorrow: X", "Next: X in N days"; NULL gives "".
 void station_bar_text(const station_next_event_t *e, char *out, size_t size);
-void station_weather_lines(const station_weather_t *w, station_weather_lines_t *out);
+// Stale data shows its fetch time, and its date when that is not today.
+void station_weather_lines(const station_weather_t *w, station_date_t today,
+                           station_weather_lines_t *out);
 // "25.4°" and "Humidity 62%"; empty strings when not available.
 void station_indoor_texts(const station_indoor_t *in, char *temp, size_t temp_size, char *humidity,
                           size_t humidity_size);

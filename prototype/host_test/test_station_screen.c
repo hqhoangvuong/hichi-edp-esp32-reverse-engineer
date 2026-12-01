@@ -85,7 +85,7 @@ static void test_weather_lines(void)
 {
     station_weather_lines_t l;
     station_weather_t w = current_weather();
-    station_weather_lines(&w, &l);
+    station_weather_lines(&w, D(2026, 12, 1), &l);
     CHECK_STR(l.big, "22°");
     CHECK_STR(l.condition, "Partly cloudy");
     CHECK_STR(l.line1, "24° / 17°");
@@ -94,22 +94,29 @@ static void test_weather_lines(void)
     CHECK(!l.line3_red);
 
     w.stale = true;
+    w.fetched_date = D(2026, 12, 1);
     w.fetched_hour = 11;
     w.fetched_minute = 0;
-    station_weather_lines(&w, &l);
+    station_weather_lines(&w, D(2026, 12, 1), &l);
     CHECK_STR(l.line3, "Offline · from 11:00");
+    CHECK(l.line3_red);
+
+    // Data from an earlier day says so: "from 11:00" alone would look recent.
+    w.fetched_date = D(2026, 11, 30);
+    station_weather_lines(&w, D(2026, 12, 1), &l);
+    CHECK_STR(l.line3, "Offline · 30 Nov 11:00");
     CHECK(l.line3_red);
 
     w = current_weather();
     w.temp_c = -3;
-    station_weather_lines(&w, &l);
+    station_weather_lines(&w, D(2026, 12, 1), &l);
     CHECK_STR(l.big, "\xE2\x88\x92" "3°");
 
     w = current_weather();
     w.mode = STATION_WEATHER_TOMORROW;
     w.rain_pct = 60;
     w.sky = STATION_SKY_RAIN;
-    station_weather_lines(&w, &l);
+    station_weather_lines(&w, D(2026, 12, 1), &l);
     CHECK_STR(l.big, "24°");
     CHECK_STR(l.condition, "Rain");
     CHECK_STR(l.line1, "Tomorrow");
@@ -117,12 +124,29 @@ static void test_weather_lines(void)
     CHECK_STR(l.line3, "Hanoi");
 
     w.mode = STATION_WEATHER_NONE;
-    station_weather_lines(&w, &l);
+    station_weather_lines(&w, D(2026, 12, 1), &l);
     CHECK_STR(l.big, "");
     CHECK_STR(l.condition, "");
     CHECK_STR(l.line1, "No weather yet");
     CHECK_STR(l.line2, "");
     CHECK_STR(l.line3, "");
+}
+
+// The dated stale line must fit whole between the middle column (x 152) and
+// the widest humidity text ("Humidity 100%", right-aligned at x 392, 8 px gap).
+static void test_stale_line_fits(void)
+{
+    const int room = 392 - hichi_font_text_width(&hichi_font_sans_12, "Humidity 100%") - 8 - 152;
+    for (int month = 1; month <= 12; ++month) {
+        station_weather_t w = current_weather();
+        w.stale = true;
+        w.fetched_date = D(2026, month, 28);
+        w.fetched_hour = 22;
+        w.fetched_minute = 58;
+        station_weather_lines_t l;
+        station_weather_lines(&w, D(2026, 12, 31), &l);
+        CHECK(hichi_font_text_width(&hichi_font_sans_12, l.line3) <= room);
+    }
 }
 
 static void test_indoor_texts(void)
@@ -274,6 +298,52 @@ static void test_six_row_month_stays_in_grid(void)
     CHECK(row_is(271, HICHI_WHITE));
 }
 
+// In 6-row months (28 px cells) an accented capital in a label must not touch
+// the day number: no label pixel within one pixel of a number pixel.
+static void test_six_row_labels_clear_number(void)
+{
+    static uint8_t bare[HICHI_GFX_FRAME_BYTES];
+    const int days[] = {10, 11, 17, 18, 28, 31};  // March 2026: black numbers, no holidays
+    const char *names[] = {"Ánh", "Ẩn", "Ổn", "Ý"};
+    for (size_t d = 0; d < sizeof(days) / sizeof(days[0]); ++d) {
+        for (size_t n = 0; n < sizeof(names) / sizeof(names[0]); ++n) {
+            station_birthday_t b = {"", 3, (uint8_t)days[d], 0};
+            station_screen_t s;
+            station_sample_model(&s);
+            s.today = D(2026, 3, 2);
+            s.birthdays = &b;
+            s.birthday_count = 1;
+            station_screen_draw(&s, bare);  // number in its labelled position, empty label
+            snprintf(b.name, sizeof(b.name), "%s", names[n]);
+            station_screen_draw(&s, frame);
+            int x, y, w, h;
+            cell_of(&s, days[d], &x, &y, &w, &h);
+            CHECK_EQ_INT(h, 28);
+            hichi_gfx_t gb;
+            hichi_gfx_init(&gb, bare);
+            int touching = 0;
+            for (int yy = y; yy < y + h; ++yy) {
+                for (int xx = x; xx < x + w; ++xx) {
+                    const bool label = px(xx, yy) != hichi_gfx_get_pixel(&gb, xx, yy);
+                    if (!label) {
+                        continue;
+                    }
+                    for (int ny = yy - 1; ny <= yy + 1; ++ny) {
+                        for (int nx = xx - 1; nx <= xx + 1; ++nx) {
+                            touching += hichi_gfx_get_pixel(&gb, nx, ny) == HICHI_BLACK;
+                        }
+                    }
+                }
+            }
+            if (touching != 0) {
+                fprintf(stderr, "day %d label %s touches the number (%d)\n", days[d], names[n],
+                        touching);
+            }
+            CHECK_EQ_INT(touching, 0);
+        }
+    }
+}
+
 static bool strip_has_black(void)
 {
     for (int y = 0; y < 60; ++y) {
@@ -318,12 +388,14 @@ int main(void)
 {
     test_texts();
     test_weather_lines();
+    test_stale_line_fits();
     test_indoor_texts();
     test_fit_label();
     test_grid_rows_and_cells();
     test_sample_screen();
     test_today_on_holiday();
     test_six_row_month_stays_in_grid();
+    test_six_row_labels_clear_number();
     test_variants_render();
     if (check_failures != 0) {
         fprintf(stderr, "test_station_screen: %d check(s) failed\n", check_failures);

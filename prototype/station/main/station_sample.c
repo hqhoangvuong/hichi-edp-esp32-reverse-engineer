@@ -16,6 +16,7 @@ void station_sample_model(station_screen_t *out)
     out->minute = 0;
     out->weather = (station_weather_t){
         .mode = STATION_WEATHER_CURRENT,
+        .fetched_date = {2026, 12, 1},
         .fetched_hour = 14,
         .temp_c = 22,
         .high_c = 24,

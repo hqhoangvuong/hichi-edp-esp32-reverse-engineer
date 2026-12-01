@@ -50,6 +50,10 @@ int main(int argc, char **argv)
     s.weather.fetched_minute = 0;
     failed |= render(dir, "station_stale.bin", &s);
 
+    s.weather.fetched_date = (station_date_t){2026, 11, 30};
+    s.indoor.humidity_pct = 100;  // widest humidity text next to the longest line 3
+    failed |= render(dir, "station_stale_yesterday.bin", &s);
+
     station_sample_model(&s);
     s.hour = 23;
     s.weather.mode = STATION_WEATHER_TOMORROW;

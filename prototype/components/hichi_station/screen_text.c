@@ -10,6 +10,9 @@ static const char *const MONTHS[12] = {
     "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
     "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER",
 };
+static const char *const MONTHS_SHORT[12] = {
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+};
 static const char *const WEEKDAYS[7] = {
     "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
 };
@@ -38,7 +41,8 @@ void station_bar_text(const station_next_event_t *e, char *out, size_t size)
     }
 }
 
-void station_weather_lines(const station_weather_t *w, station_weather_lines_t *out)
+void station_weather_lines(const station_weather_t *w, station_date_t today,
+                           station_weather_lines_t *out)
 {
     memset(out, 0, sizeof(*out));
     if (w->mode == STATION_WEATHER_NONE) {
@@ -60,7 +64,12 @@ void station_weather_lines(const station_weather_t *w, station_weather_lines_t *
         snprintf(out->line1, sizeof(out->line1), "Tomorrow");
         snprintf(out->line2, sizeof(out->line2), "Low %d° · Rain %u%%", w->low_c, w->rain_pct);
     }
-    if (w->stale) {
+    const station_date_t f = w->fetched_date;
+    if (w->stale && f.month >= 1 && f.month <= 12 && !station_date_equal(f, today)) {
+        snprintf(out->line3, sizeof(out->line3), "Offline · %u %s %02u:%02u", f.day,
+                 MONTHS_SHORT[f.month - 1], w->fetched_hour, w->fetched_minute);
+        out->line3_red = true;
+    } else if (w->stale) {
         snprintf(out->line3, sizeof(out->line3), "Offline · from %02u:%02u", w->fetched_hour,
                  w->fetched_minute);
         out->line3_red = true;

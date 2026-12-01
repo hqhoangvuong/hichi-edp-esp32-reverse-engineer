@@ -21,7 +21,7 @@ static void draw_weather(hichi_gfx_t *g, const station_screen_t *s)
 {
     const station_weather_t *w = &s->weather;
     station_weather_lines_t lines;
-    station_weather_lines(w, &lines);
+    station_weather_lines(w, s->today, &lines);
     if (w->mode != STATION_WEATHER_NONE) {
         station_icon_draw(g, w->sky, 6, 5, 48);
         hichi_gfx_text(g, 58, 40, &hichi_font_sans_bold_digits_38, lines.big, HICHI_BLACK);
@@ -31,13 +31,16 @@ static void draw_weather(hichi_gfx_t *g, const station_screen_t *s)
     const hichi_font_t *f1 = w->mode == STATION_WEATHER_TOMORROW ? &hichi_font_sans_bold_12 : f;
     hichi_gfx_text(g, MIDDLE_X, 20, f1, lines.line1, HICHI_BLACK);
     hichi_gfx_text(g, MIDDLE_X, 36, f, lines.line2, HICHI_BLACK);
+    // Line 3 shares its row with the humidity text; keep 8 px clear of it.
+    char temp[16], humidity[24];
+    station_indoor_texts(&s->indoor, temp, sizeof(temp), humidity, sizeof(humidity));
+    const int line3_right = s->indoor.available ? RIGHT - hichi_font_text_width(f, humidity) - 8
+                                                : RIGHT;
     char line3[sizeof(lines.line3)];
-    station_fit_label(f, lines.line3, 160, line3, sizeof(line3));
+    station_fit_label(f, lines.line3, line3_right - MIDDLE_X, line3, sizeof(line3));
     hichi_gfx_text(g, MIDDLE_X, 52, f, line3, lines.line3_red ? HICHI_RED : HICHI_BLACK);
 
     if (s->indoor.available) {
-        char temp[16], humidity[24];
-        station_indoor_texts(&s->indoor, temp, sizeof(temp), humidity, sizeof(humidity));
         hichi_gfx_text_aligned(g, RIGHT, 15, &hichi_font_sans_bold_9, "INDOOR", HICHI_BLACK,
                                HICHI_ALIGN_RIGHT);
         hichi_gfx_text_aligned(g, RIGHT, 37, &hichi_font_sans_bold_20, temp, HICHI_BLACK,
@@ -101,8 +104,14 @@ static void draw_grid(hichi_gfx_t *g, const station_screen_t *s)
                                                             : HICHI_BLACK;
         char digits[4];
         snprintf(digits, sizeof(digits), "%d", day);
-        const int number_baseline = m->count > 0 ? y + h / 2 + 1 : y + h / 2 + 6;
-        hichi_gfx_text_aligned(g, x + w / 2, number_baseline, &hichi_font_sans_bold_16, digits,
+        // A 16 px number plus a 9 px label with stacked Vietnamese accents
+        // needs more than the 28 px cells of a 6-row month: use 12 px there.
+        const bool compact = m->count > 0 && h < 34;
+        const int number_baseline = compact          ? y + 12
+                                    : m->count > 0 ? y + h / 2 + 1
+                                                   : y + h / 2 + 6;
+        hichi_gfx_text_aligned(g, x + w / 2, number_baseline,
+                               compact ? &hichi_font_sans_bold_12 : &hichi_font_sans_bold_16, digits,
                                number, HICHI_ALIGN_CENTER);
         if (m->count > 0) {
             char label[sizeof(m->label) + 4];
