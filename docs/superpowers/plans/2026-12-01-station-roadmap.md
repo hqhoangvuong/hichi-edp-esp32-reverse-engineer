@@ -1,0 +1,61 @@
+# Weather and Calendar Station: Roadmap
+
+Tracking checklist for the replacement firmware described in `docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md`. Tick a box when the task is done and committed. Plan 1 has a detailed plan; Plans 2–5 are provisional task lists and get their own detailed plans when the previous plan is done.
+
+Marks: **[owner, hardware]** = a hardware job the owner does; **[approval]** = flashing needs the owner's yes for that run (app-only, AGENTS.md).
+
+## Plan 1: Calendar screen
+
+Detailed plan: `docs/superpowers/plans/2026-12-01-station-1-calendar-screen.md`
+
+- [ ] 1. Fonts: six new sizes, generated from the exact Noto Sans 2.015 files; existing fonts unchanged
+- [ ] 2. Date math: leap years, month lengths, weekdays, ISO week numbers
+- [ ] 3. Lunar holiday table 2026–2060 from our own tool, checked against reference dates and two published calendars
+- [ ] 4. Holidays (15), birthdays and the next event
+- [ ] 5. Weather icons (7) and battery icon
+- [ ] 6. Screen texts and grid geometry (4, 5 or 6 rows)
+- [ ] 7. Screen drawing (layout A) and 7 host renders checked in the preview tool
+- [ ] 8. Device app: sample screen and button-pin log **[approval]**; owner checks small-text sharpness
+
+## Plan 2: Time, Wi-Fi and weather (USB power)
+
+- [ ] 1. Git-ignored local settings file for Wi-Fi and city
+- [ ] 2. Schedule logic: on-the-hour wakes, 23:00–06:00 pause, evening "tomorrow" update, daily time sync
+- [ ] 3. Open-Meteo request and response parsing; weather codes to the 7 icons (tested with recorded replies)
+- [ ] 4. Weather memory across deep sleep; stale after 2 hours
+- [ ] 5. Wi-Fi connect: fast reconnect, time limit, radio off afterwards
+- [ ] 6. HTTPS download with size limit and timeout
+- [ ] 7. Internet time and the "Clock not set" screen
+- [ ] 8. Hourly cycle: time, weather, draw, refresh, deep sleep
+- [ ] 9. One-day run on the Hichi **[approval]**
+
+## Plan 3: AHT20 and DS3231 (needs the button on GPIO2)
+
+- [ ] 1. Module preparation and wiring to GPIO20/21 **[owner, hardware]**
+- [ ] 2. I2C bus check at boot
+- [ ] 3. DS3231 driver (UTC, stopped-clock detection)
+- [ ] 4. AHT20 driver (checksum, °C and %RH)
+- [ ] 5. DS3231 as the clock; internet time corrects it
+- [ ] 6. AHT20 indoor readings, offset, panel 0–40 °C gate, graceful absence
+- [ ] 7. Hardware run **[approval]**; thermometer comparison and clock without Wi-Fi **[owner, hardware]**
+
+## Plan 4: Setup from a phone
+
+- [ ] 1. Saved settings with validation (Wi-Fi, city, hours, holidays, offset, up to 30 birthdays)
+- [ ] 2. Button: wake, short press refresh, long press (≥ 3 s) setup
+- [ ] 3. Setup screen on the e-paper (network, password, address)
+- [ ] 4. Access point and captive portal (random password, 10-minute limit)
+- [ ] 5. Setup page: Wi-Fi, city, hours, holidays, birthdays
+- [ ] 6. Save and restart; first boot opens setup
+- [ ] 7. Full setup from a phone **[approval]**
+
+## Plan 5: Battery
+
+- [ ] 1. Measure P1 with USB in; look for a charger chip **[owner, hardware]**
+- [ ] 2. Baseline sleep current **[owner, hardware]**
+- [ ] 3. Charger with protection; no USB 5 V on the cell **[owner, hardware]**
+- [ ] 4. Battery reading calibration and percentage
+- [ ] 5. Low-battery threshold, "Please charge" screen, stop waking
+- [ ] 6. Charge per update measured; shorter Wi-Fi time
+- [ ] 7. Only if needed: DS3231 powered only while awake **[owner, hardware]**
+- [ ] 8. Two-week battery soak and battery-life estimate
