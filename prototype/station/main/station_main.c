@@ -1,15 +1,44 @@
-// Station app, plan 1: shows the sample screen (fixed date, no Wi-Fi), then
-// logs which pin the button pulls low, in 30-second windows, forever.
+// Station app, plan 2: one update per wake, then deep sleep until the next.
+//
+// Wake -> Wi-Fi -> internet time (once a day) -> Open-Meteo -> radio off ->
+// draw (calendar, or "Clock not set" without a valid clock) -> panel update ->
+// deep sleep. The forecast and the last sync time survive deep sleep in RTC
+// memory. Settings: idf.py menuconfig -> "Station settings".
 
+#include <stdint.h>
+#include <string.h>
+#include <time.h>
+
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_sleep.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hichi_display.h"
-#include "station_sample.h"
+#include "station_forecast.h"
+#include "station_schedule.h"
+#include "station_screen.h"
+#include "time_sync.h"
+#include "weather_fetch.h"
+#include "wifi_link.h"
 
 static const char *const TAG = "station";
-static uint8_t frame[HICHI_DISPLAY_FRAME_BYTES];
+
+enum {
+    WIFI_TIMEOUT_MS = 10000,
+    HTTP_TIMEOUT_MS = 10000,
+    SNTP_TIMEOUT_MS = 10000,
+    BODY_SIZE = 4096,
+    CLOCK_RETRY_S = 15 * 60,
+    MIN_SLEEP_S = 60,
+};
+
+static RTC_DATA_ATTR station_weather_cache_t s_cache;
+static RTC_DATA_ATTR int64_t s_last_sync_utc;
+
+static uint8_t s_frame[HICHI_DISPLAY_FRAME_BYTES];
+static char s_body[BODY_SIZE];
 
 static const char *outcome_text(hichi_display_outcome_t outcome)
 {
@@ -25,21 +54,128 @@ static const char *outcome_text(hichi_display_outcome_t outcome)
     }
 }
 
-void app_main(void)
+static void fetch_weather(int64_t now)
 {
-    // Wait for native USB to reconnect before logging.
-    vTaskDelay(pdMS_TO_TICKS(3000));
-    station_screen_t screen;
-    station_sample_model(&screen);
-    // Same model and drawing as prototype/host_test/build/station_sample.bin.
-    station_screen_draw(&screen, frame);
+    char url[512];
+    if (!station_forecast_url(CONFIG_STATION_LATITUDE, CONFIG_STATION_LONGITUDE, url, sizeof(url))) {
+        ESP_LOGE(TAG, "weather: latitude/longitude setting is not a plain decimal number");
+        return;
+    }
+    size_t length = 0;
+    const esp_err_t err = weather_fetch(url, s_body, sizeof(s_body), &length, HTTP_TIMEOUT_MS);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "weather: fetch failed (%s)", esp_err_to_name(err));
+        return;
+    }
+    ESP_LOGI(TAG, "weather: fetched %u bytes", (unsigned)length);
+    station_forecast_t forecast;
+    if (!station_forecast_parse(s_body, length, &forecast)) {
+        ESP_LOGW(TAG, "weather: reply rejected");
+        return;
+    }
+    s_cache = (station_weather_cache_t){.valid = true, .fetched_utc = now, .forecast = forecast};
+}
+
+// Wi-Fi, time and weather. The radio is off when this returns.
+static void go_online(void)
+{
+    if (CONFIG_STATION_WIFI_SSID[0] == '\0') {
+        ESP_LOGW(TAG, "wifi: not configured (idf.py menuconfig -> Station settings)");
+        return;
+    }
+    int elapsed_ms = 0;
+    esp_err_t err = wifi_link_up(CONFIG_STATION_WIFI_SSID, CONFIG_STATION_WIFI_PASSWORD,
+                                 WIFI_TIMEOUT_MS, &elapsed_ms);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "wifi: failed (%s)", esp_err_to_name(err));
+        wifi_link_down();
+        return;
+    }
+    ESP_LOGI(TAG, "wifi: connected in %d ms", elapsed_ms);
+    if (station_time_sync_due(time(NULL), s_last_sync_utc)) {
+        err = time_sync(SNTP_TIMEOUT_MS);
+        if (err == ESP_OK) {
+            s_last_sync_utc = time(NULL);
+            ESP_LOGI(TAG, "time: synced");
+        } else {
+            ESP_LOGW(TAG, "time: sync failed (%s)", esp_err_to_name(err));
+        }
+    }
+    const int64_t now = time(NULL);
+    if (station_clock_valid(now)) {
+        fetch_weather(now);
+    }
+    wifi_link_down();
+}
+
+static void update_display(void)
+{
     hichi_display_outcome_t outcome = HICHI_DISPLAY_UNCHANGED;
     const int64_t start = esp_timer_get_time();
-    const esp_err_t result = hichi_display_update(frame, sizeof(frame), NULL, &outcome);
-    const int64_t elapsed_ms = (esp_timer_get_time() - start) / 1000;
-    if (result == ESP_OK) {
-        ESP_LOGI(TAG, "Sample screen %s in %lld ms", outcome_text(outcome), (long long)elapsed_ms);
+    const esp_err_t err = hichi_display_update(s_frame, sizeof(s_frame), NULL, &outcome);
+    const long long ms = (esp_timer_get_time() - start) / 1000;
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "display: %s in %lld ms", outcome_text(outcome), ms);
     } else {
-        ESP_LOGE(TAG, "Display update failed: %s", esp_err_to_name(result));
+        ESP_LOGE(TAG, "display: failed (%s)", esp_err_to_name(err));
     }
+}
+
+static void sleep_for(int64_t seconds)
+{
+    if (seconds < MIN_SLEEP_S) {
+        seconds = MIN_SLEEP_S;
+    }
+    esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
+    esp_deep_sleep_start();
+}
+
+void app_main(void)
+{
+    // Give native USB time to reconnect so the log can be read.
+    vTaskDelay(pdMS_TO_TICKS(3000));
+    const bool timer = (esp_sleep_get_wakeup_causes() & (1u << ESP_SLEEP_WAKEUP_TIMER)) != 0;
+    int64_t now = time(NULL);
+    if (station_clock_valid(now)) {
+        const station_local_t t = station_local_from_utc(now);
+        ESP_LOGI(TAG, "wake: cause=%s local=%04d-%02u-%02u %02u:%02u:%02u", timer ? "timer" : "reset",
+                 t.date.year, t.date.month, t.date.day, t.hour, t.minute, t.second);
+    } else {
+        ESP_LOGI(TAG, "wake: cause=%s, clock not set", timer ? "timer" : "reset");
+    }
+
+    go_online();
+    now = time(NULL);
+    const station_power_t power = {.external = true};  // USB prototype (spec 7)
+
+    if (!station_clock_valid(now)) {
+        station_clock_not_set_draw(&power, s_frame);
+        update_display();
+        ESP_LOGI(TAG, "sleep: clock not set, next try in %d s", CLOCK_RETRY_S);
+        sleep_for(CLOCK_RETRY_S);
+    }
+
+    const station_hours_t hours = {(uint8_t)CONFIG_STATION_ACTIVE_START_HOUR,
+                                   (uint8_t)CONFIG_STATION_ACTIVE_END_HOUR};
+    const station_next_t next = station_next_wake(now, hours);
+    const station_local_t local = station_local_from_utc(now);
+    station_screen_t screen;
+    memset(&screen, 0, sizeof(screen));
+    screen.today = local.date;
+    screen.hour = local.hour;
+    screen.minute = local.minute;
+    station_weather_build(&s_cache, now, next.last_of_day, CONFIG_STATION_PLACE, &screen.weather);
+    screen.indoor.available = false;  // AHT20: plan 3
+    screen.power = power;
+    screen.holiday_mask = STATION_HOLIDAYS_ALL;
+    screen.birthdays = NULL;  // setup page: plan 4
+    screen.birthday_count = 0;
+    station_screen_draw(&screen, s_frame);
+    update_display();
+
+    const station_local_t wake = station_local_from_utc(next.wake_utc);
+    const int64_t seconds = next.wake_utc - (int64_t)time(NULL);
+    ESP_LOGI(TAG, "sleep: next wake %02u:%02u (%lld s)%s", wake.hour, wake.minute, (long long)seconds,
+             next.last_of_day ? ", evening screen" : "");
+    sleep_for(seconds);
 }

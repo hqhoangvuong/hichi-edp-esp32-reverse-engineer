@@ -1,23 +1,32 @@
-# Station app (plan 1: sample screen and button probe)
+# Station app
 
-This ESP-IDF 6.1 app is the start of the weather and calendar firmware (design: [`docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md`](../../docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md)). It has no Wi-Fi, clock or sensors yet. It:
+This ESP-IDF 6.1 app is the weather and calendar firmware (design: [`docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md`](../../docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md), roadmap: [`docs/superpowers/plans/2026-12-01-station-roadmap.md`](../../docs/superpowers/plans/2026-12-01-station-roadmap.md)). Since plan 2 it runs on its own on USB power:
 
-1. draws layout A from a fixed sample model (Tuesday 1 December 2026, 14:00, Hanoi, birthdays of Mom and An) with [`hichi_station`](../components/hichi_station) and shows it with `hichi_display_update()` (75 Hz, about 14 s);
-2. then, in endless 30-second windows, samples GPIO2 and GPIO21 every 50 ms and logs how often each was low, to settle which pin the button uses (seller schematic: GPIO2, with "GPIO21" written beside the switch).
+1. It wakes on the hour during the active hours (default 06:00–23:00, Vietnam time, UTC+7).
+2. It joins Wi-Fi (trying the last access point's channel first), gets the internet time once a day, and downloads the forecast from Open-Meteo over HTTPS. Then it switches the radio off.
+3. It draws layout A with [`hichi_station`](../components/hichi_station): today's date, the month with Vietnamese holidays, and the weather. The weather is current conditions, or tomorrow's forecast on the last update of the evening, marked "Offline" when older than 2 hours. The panel is updated with `hichi_display_update()`.
+4. It deep-sleeps until the next update. Nothing wakes between the last evening update and the first morning one.
 
-The probe only reads the two pins, with the internal pull-ups enabled. The console runs on native USB only (`CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG`), so UART0 no longer drives GPIO21. Do not hold the button during reset: GPIO2 is a strapping pin.
+The forecast and the time of the last sync survive deep sleep in RTC memory. After a reset with no internet the clock is unknown: the screen shows "Clock not set" instead of a guessed date and tries again every 15 minutes.
 
-The host renders the same frame: `make -C prototype/host_test demo` writes `build/station_sample.bin` (plus six variants) for [`tools/epd-preview.html`](../../tools/epd-preview.html).
+Not yet: indoor temperature and the DS3231 clock (plan 3), birthdays and the phone setup page (plan 4), the battery (plan 5). The battery icon shows external power.
+
+## Settings
+
+Until the setup page exists, the settings come from `idf.py menuconfig` → **Station settings (until the setup page)**: Wi-Fi name and password, the place name shown on screen, latitude and longitude for the forecast (decimal degrees), and the first and last update hour. They are stored in `prototype/station/sdkconfig`, which git ignores; never copy them into `sdkconfig.defaults`. The app never logs the Wi-Fi name or password. Wi-Fi configuration is kept in RAM, so nothing is written to the Wi-Fi part of NVS.
 
 ## Build
 
 ```powershell
 . 'C:/Espressif/tools/Microsoft.v6.1.PowerShell_profile.ps1'
 Set-Location prototype/station
+idf.py menuconfig        # once: Station settings
 idf.py --no-ccache build
 ```
 
-The image is `build/hichi_station.bin` (about 273 KB; the Hichi's `app0` slot is 1.875 MiB).
+`partitions.csv` copies the Hichi's own partition table so the build checks the image against the real 0x1E0000 `app0` slot; with Wi-Fi and TLS the app is about 1.15 MB, more than the 1 MB the default table would allow. The table is only used for the build: flashing stays app-only.
+
+The host renders the same screens: `make -C prototype/host_test demo` writes `build/station_*.bin` for [`tools/epd-preview.html`](../../tools/epd-preview.html), including `station_clock_not_set.bin`.
 
 ## Flash (owner approval required for each run)
 
@@ -25,16 +34,28 @@ App-only, keeping the bootloader, partition table and NVS:
 
 ```powershell
 esptool --chip esp32c3 -p COM4 --after watchdog-reset write-flash 0x10000 build/hichi_station.bin
-idf.py -p COM4 monitor --no-reset
 ```
 
-## Reading the log
+Native USB disappears while the chip sleeps, so a log reader has to reopen COM4 after each wake (and hold DTR/RTS low so opening the port does not reset the chip).
 
-`station: Sample screen refreshed in N ms` reports the update. Each window ends with `button probe: GPIO2 low in N of 600 samples, GPIO21 low in K of 600 samples`. Press the button a few times during a window: the pin with many low samples is the button; the other should stay at 0.
+## Log lines
 
-## Run on the original unit (2026-12-01)
+One wake looks like this (values vary):
 
-With owner approval, the app was flashed app-only at 0x10000 on COM4 (273,088 bytes, hash verified) and started with `--after watchdog-reset`. The log was captured with DTR and RTS held low, so opening the port did not reset the chip.
+```
+station: wake: cause=timer local=2026-12-02 15:00:03
+station: wifi: connected in 850 ms
+station: weather: fetched 707 bytes
+hichi_epd: full refresh: BUSY released after 13944 ms
+station: display: refreshed in 15200 ms
+station: sleep: next wake 16:00 (3520 s)
+```
+
+`time: synced` appears on the first update of each day and after a reset. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
+
+## Plan 1 run on the original unit (2026-12-01)
+
+Plan 1's build showed a fixed sample screen and probed the button pins. With owner approval, the app was flashed app-only at 0x10000 on COM4 (273,088 bytes, hash verified) and started with `--after watchdog-reset`. The log was captured with DTR and RTS held low, so opening the port did not reset the chip.
 
 - Refresh: `full refresh: BUSY released after 13944 ms`, power-off 154 ms; the app logged `Sample screen refreshed in 15234 ms` (reset, init, transfer, refresh, power-off and settle) (*hardware test*).
 - Screen: the owner reports the screen is sharp, including the 9 px text (weekday row, "INDOOR", event names) (*owner report*).
