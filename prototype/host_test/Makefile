@@ -6,26 +6,36 @@ ROOT := ../..
 DISPLAY := ../components/hichi_display
 GFX := ../components/hichi_gfx
 DEMO := ../gfx_demo/main
+STATION := ../components/hichi_station
+STATION_APP := ../station/main
 CFLAGS ?= -std=c11 -O1 -g -Wall -Wextra -Werror -Wshadow -Wconversion -Wno-sign-conversion \
           -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
-CPPFLAGS += -I$(DISPLAY)/include -I$(DISPLAY) -I$(GFX)/include -I$(GFX)/fonts -I$(DEMO)
+CPPFLAGS += -I$(DISPLAY)/include -I$(DISPLAY) -I$(GFX)/include -I$(GFX)/fonts -I$(DEMO) \
+            -I$(STATION)/include -I$(STATION) -I$(STATION_APP)
 BUILD := build
 
 PANEL_SRCS := test_panel.c mock_bus.c $(DISPLAY)/epd_panel.c $(DISPLAY)/frame_update.c
 ESP_SRCS := test_esp32_layer.c fake_idf.c $(DISPLAY)/hichi_display.c $(DISPLAY)/epd_bus_esp32.c \
             $(DISPLAY)/epd_panel.c $(DISPLAY)/frame_update.c
-GFX_LIB := $(GFX)/gfx.c $(GFX)/text.c $(wildcard $(GFX)/fonts/*.c) $(DEMO)/demo_screen.c
+GFX_CORE := $(GFX)/gfx.c $(GFX)/text.c $(wildcard $(GFX)/fonts/*.c)
+GFX_LIB := $(GFX_CORE) $(DEMO)/demo_screen.c
+# prototype/components/hichi_station plus the sample model shared with the station app.
+STATION_LIB := $(wildcard $(STATION)/*.c) $(wildcard $(STATION_APP)/station_sample.c) $(GFX_CORE)
+STATION_TESTS := test_station_date
 HEADERS := $(wildcard *.h $(DISPLAY)/include/*.h $(DISPLAY)/*.h $(GFX)/include/*.h \
-                      $(GFX)/fonts/*.h $(DEMO)/*.h)
+                      $(GFX)/fonts/*.h $(DEMO)/*.h $(STATION)/include/*.h $(STATION)/*.h \
+                      $(STATION_APP)/*.h)
 
 .PHONY: test demo clean
-test: $(BUILD)/test_panel $(BUILD)/test_esp32_layer $(BUILD)/test_controller_id $(BUILD)/test_gfx demo
+test: $(BUILD)/test_panel $(BUILD)/test_esp32_layer $(BUILD)/test_controller_id $(BUILD)/test_gfx \
+      $(addprefix $(BUILD)/,$(STATION_TESTS)) demo
 	$(BUILD)/test_panel $(BUILD)/cold_cycle.trace
 	python3 -I $(ROOT)/tools/check_epd_trace.py $(BUILD)/cold_cycle.trace
 	$(BUILD)/test_esp32_layer $(BUILD)/esp32_pins.trace 2>/dev/null
 	python3 -I $(ROOT)/tools/check_epd_trace.py $(BUILD)/esp32_pins.trace
 	$(BUILD)/test_controller_id
 	$(BUILD)/test_gfx
+	for t in $(STATION_TESTS); do $(BUILD)/$$t || exit 1; done
 	node $(ROOT)/tools/test_epd_preview.mjs $(BUILD)/test_pattern.bin
 
 demo: $(BUILD)/render_demo
@@ -47,6 +57,9 @@ $(BUILD)/test_gfx: test_gfx.c $(GFX_LIB) $(HEADERS) | $(BUILD)
 
 $(BUILD)/render_demo: render_demo.c $(GFX_LIB) $(HEADERS) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ render_demo.c $(GFX_LIB)
+
+$(BUILD)/test_station_%: test_station_%.c $(STATION_LIB) $(HEADERS) | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $< $(STATION_LIB)
 
 $(BUILD):
 	mkdir -p $@
