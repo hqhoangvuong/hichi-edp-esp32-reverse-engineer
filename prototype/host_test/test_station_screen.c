@@ -5,6 +5,7 @@
 
 #include "check.h"
 #include "hichi_fonts.h"
+#include "station_sample.h"
 #include "station_screen.h"
 
 int check_failures;
@@ -188,6 +189,131 @@ static void test_grid_rows_and_cells(void)
     }
 }
 
+// ---- drawing ----
+
+static uint8_t frame[HICHI_GFX_FRAME_BYTES];
+
+static hichi_color_t px(int x, int y)
+{
+    hichi_gfx_t g;
+    hichi_gfx_init(&g, frame);
+    return hichi_gfx_get_pixel(&g, x, y);
+}
+
+static bool row_is(int y, hichi_color_t c)
+{
+    for (int x = 0; x < HICHI_GFX_WIDTH; ++x) {
+        if (px(x, y) != c) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void cell_of(const station_screen_t *s, int day, int *x, int *y, int *w, int *h)
+{
+    station_grid_cell(s->today.year, s->today.month, day, x, y, w, h);
+}
+
+static void test_sample_screen(void)
+{
+    station_screen_t s;
+    station_sample_model(&s);
+    station_screen_draw(&s, frame);
+    int x, y, w, h;
+    cell_of(&s, 1, &x, &y, &w, &h);  // today
+    CHECK_EQ_INT(px(x + 4, y + h / 2), HICHI_BLACK);
+    cell_of(&s, 2, &x, &y, &w, &h);
+    CHECK_EQ_INT(px(x + 4, y + h / 2), HICHI_WHITE);
+    cell_of(&s, 14, &x, &y, &w, &h);  // Mom's birthday
+    CHECK_EQ_INT(px(x + w - 6, y + 5), HICHI_YELLOW);
+    cell_of(&s, 25, &x, &y, &w, &h);  // Christmas
+    CHECK_EQ_INT(px(x + w - 6, y + 5), HICHI_RED);
+    cell_of(&s, 6, &x, &y, &w, &h);  // Sunday without event
+    int red = 0, black = 0;
+    for (int yy = y; yy < y + h; ++yy) {
+        for (int xx = x; xx < x + w; ++xx) {
+            red += px(xx, yy) == HICHI_RED;
+            black += px(xx, yy) == HICHI_BLACK;
+        }
+    }
+    CHECK(red > 0);
+    CHECK_EQ_INT(black, 0);
+    CHECK(row_is(60, HICHI_BLACK));
+    CHECK(row_is(61, HICHI_BLACK));
+    CHECK(row_is(273, HICHI_BLACK));
+    CHECK(row_is(270, HICHI_WHITE));
+}
+
+static void test_today_on_holiday(void)
+{
+    station_screen_t s;
+    station_sample_model(&s);
+    s.today = D(2026, 12, 25);
+    station_screen_draw(&s, frame);
+    int x, y, w, h;
+    cell_of(&s, 25, &x, &y, &w, &h);
+    CHECK_EQ_INT(px(x + 4, y + h / 2), HICHI_BLACK);
+    CHECK_EQ_INT(px(x + w - 6, y + 5), HICHI_RED);    // tab, dx = dy = 3
+    CHECK_EQ_INT(px(x + w - 9, y + 8), HICHI_WHITE);  // outline, dx = dy = 6
+}
+
+static void test_six_row_month_stays_in_grid(void)
+{
+    static const station_birthday_t b[] = {{"Lan", 3, 8, 0}};
+    station_screen_t s;
+    station_sample_model(&s);
+    s.today = D(2026, 3, 31);
+    s.birthdays = b;
+    s.birthday_count = 1;
+    station_screen_draw(&s, frame);
+    int x, y, w, h;
+    cell_of(&s, 31, &x, &y, &w, &h);
+    CHECK_EQ_INT(px(x + 4, y + h / 2), HICHI_BLACK);
+    CHECK(row_is(270, HICHI_WHITE));
+    CHECK(row_is(271, HICHI_WHITE));
+}
+
+static bool strip_has_black(void)
+{
+    for (int y = 0; y < 60; ++y) {
+        for (int x = 0; x < HICHI_GFX_WIDTH; ++x) {
+            if (px(x, y) == HICHI_BLACK) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void test_variants_render(void)
+{
+    station_screen_t s;
+    station_sample_model(&s);
+    s.weather.mode = STATION_WEATHER_NONE;
+    s.indoor.available = false;
+    station_screen_draw(&s, frame);
+    CHECK(strip_has_black());
+
+    station_sample_model(&s);
+    s.weather.stale = true;
+    s.weather.fetched_hour = 11;
+    station_screen_draw(&s, frame);
+    CHECK(strip_has_black());
+
+    station_sample_model(&s);
+    s.hour = 23;
+    s.weather.mode = STATION_WEATHER_TOMORROW;
+    s.weather.sky = STATION_SKY_RAIN;
+    station_screen_draw(&s, frame);
+    CHECK(strip_has_black());
+
+    station_sample_model(&s);
+    s.weather.temp_c = -3;
+    station_screen_draw(&s, frame);
+    CHECK(strip_has_black());
+}
+
 int main(void)
 {
     test_texts();
@@ -195,6 +321,10 @@ int main(void)
     test_indoor_texts();
     test_fit_label();
     test_grid_rows_and_cells();
+    test_sample_screen();
+    test_today_on_holiday();
+    test_six_row_month_stays_in_grid();
+    test_variants_render();
     if (check_failures != 0) {
         fprintf(stderr, "test_station_screen: %d check(s) failed\n", check_failures);
         return 1;

@@ -66,6 +66,20 @@ enum { STATION_GRID_TOP = 100, STATION_GRID_BOTTOM = 270 };
 int station_grid_rows(int year, int month);  // 4..6 Monday-first weeks
 void station_grid_cell(int year, int month, int day, int *x, int *y, int *w, int *h);
 
+typedef struct {
+    station_date_t today;
+    uint8_t hour, minute;  // local time of this update
+    station_weather_t weather;
+    station_indoor_t indoor;
+    station_power_t power;
+    uint32_t holiday_mask;
+    const station_birthday_t *birthdays;
+    size_t birthday_count;
+} station_screen_t;
+
+// Draws the whole 400 x 300 frame.
+void station_screen_draw(const station_screen_t *s, uint8_t frame[HICHI_GFX_FRAME_BYTES]);
+
 #ifdef __cplusplus
 }
 #endif

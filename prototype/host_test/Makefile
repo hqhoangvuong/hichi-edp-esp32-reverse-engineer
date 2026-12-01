@@ -1,6 +1,6 @@
 # Host tests for the display driver and graphics library (no ESP-IDF needed).
 #   make test      build and run all tests
-#   make demo      render demo frames to build/*.bin for tools/epd-preview.html
+#   make demo      render demo and station frames to build/*.bin for tools/epd-preview.html
 CC ?= cc
 ROOT := ../..
 DISPLAY := ../components/hichi_display
@@ -39,8 +39,9 @@ test: $(BUILD)/test_panel $(BUILD)/test_esp32_layer $(BUILD)/test_controller_id 
 	python3 -I $(ROOT)/tools/test_gen_lunar_holidays.py
 	node $(ROOT)/tools/test_epd_preview.mjs $(BUILD)/test_pattern.bin
 
-demo: $(BUILD)/render_demo
+demo: $(BUILD)/render_demo $(BUILD)/render_station
 	$(BUILD)/render_demo $(BUILD)
+	$(BUILD)/render_station $(BUILD)
 
 $(BUILD)/test_panel: $(PANEL_SRCS) $(HEADERS) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(PANEL_SRCS)
@@ -58,6 +59,9 @@ $(BUILD)/test_gfx: test_gfx.c $(GFX_LIB) $(HEADERS) | $(BUILD)
 
 $(BUILD)/render_demo: render_demo.c $(GFX_LIB) $(HEADERS) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ render_demo.c $(GFX_LIB)
+
+$(BUILD)/render_station: render_station.c $(STATION_LIB) $(HEADERS) | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ render_station.c $(STATION_LIB)
 
 $(BUILD)/test_station_%: test_station_%.c $(STATION_LIB) $(HEADERS) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $< $(STATION_LIB)
