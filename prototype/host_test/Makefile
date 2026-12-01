@@ -21,7 +21,7 @@ GFX_CORE := $(GFX)/gfx.c $(GFX)/text.c $(wildcard $(GFX)/fonts/*.c)
 GFX_LIB := $(GFX_CORE) $(DEMO)/demo_screen.c
 # prototype/components/hichi_station plus the sample model shared with the station app.
 STATION_LIB := $(wildcard $(STATION)/*.c) $(wildcard $(STATION_APP)/station_sample.c) $(GFX_CORE)
-STATION_TESTS := test_station_date test_station_events test_station_icons
+STATION_TESTS := test_station_date test_station_events test_station_icons test_station_screen
 HEADERS := $(wildcard *.h $(DISPLAY)/include/*.h $(DISPLAY)/*.h $(GFX)/include/*.h \
                       $(GFX)/fonts/*.h $(DEMO)/*.h $(STATION)/include/*.h $(STATION)/*.h \
                       $(STATION_APP)/*.h)
