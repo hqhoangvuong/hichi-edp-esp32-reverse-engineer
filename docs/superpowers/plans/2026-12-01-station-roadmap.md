@@ -12,7 +12,7 @@ Detailed plan: `docs/superpowers/plans/2026-12-01-station-1-calendar-screen.md`
 - [x] 2. Date math: leap years, month lengths, weekdays, ISO week numbers
 - [x] 3. Lunar holiday table 2026–2060 from our own tool, checked against reference dates and two published calendars
 - [x] 4. Holidays (15), birthdays and the next event
-- [ ] 5. Weather icons (7) and battery icon
+- [x] 5. Weather icons (7) and battery icon
 - [ ] 6. Screen texts and grid geometry (4, 5 or 6 rows)
 - [ ] 7. Screen drawing (layout A) and 7 host renders checked in the preview tool
 - [ ] 8. Device app: sample screen and button-pin log **[approval]**; owner checks small-text sharpness
