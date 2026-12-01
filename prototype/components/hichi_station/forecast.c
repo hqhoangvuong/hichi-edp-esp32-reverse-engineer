@@ -246,3 +246,38 @@ bool station_forecast_parse(const char *json, size_t len, station_forecast_t *ou
     *out = f;
     return true;
 }
+
+void station_weather_build(const station_weather_cache_t *cache, int64_t now_utc, bool evening,
+                           const char *place, station_weather_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->mode = STATION_WEATHER_NONE;
+    if (!cache->valid) {
+        return;
+    }
+    const station_date_t today = station_local_from_utc(now_utc).date;
+    const station_date_t target = evening ? station_add_days(today, 1) : today;
+    const station_forecast_t *f = &cache->forecast;
+    int day = -1;
+    for (int k = 0; k < 2; ++k) {
+        if (station_date_equal(f->day[k], target)) {
+            day = k;
+            break;
+        }
+    }
+    if (day < 0) {
+        return;
+    }
+    out->mode = evening ? STATION_WEATHER_TOMORROW : STATION_WEATHER_CURRENT;
+    out->temp_c = evening ? 0 : f->temp_c;
+    out->sky = evening ? f->sky[day] : f->sky_now;
+    out->high_c = f->high_c[day];
+    out->low_c = f->low_c[day];
+    out->rain_pct = f->rain_pct[day];
+    out->stale = now_utc - cache->fetched_utc > STATION_STALE_AFTER_S;
+    const station_local_t fetched = station_local_from_utc(cache->fetched_utc);
+    out->fetched_date = fetched.date;
+    out->fetched_hour = fetched.hour;
+    out->fetched_minute = fetched.minute;
+    snprintf(out->place, sizeof(out->place), "%s", place != NULL ? place : "");
+}

@@ -154,6 +154,94 @@ static void test_parse_rejects(void)
     expect_rejected(buf, n, "token overflow");
 }
 
+// ---- weather for the screen ----
+
+// UTC seconds of a UTC+7 local time.
+static int64_t L(int y, int m, int d, int h, int min)
+{
+    const station_date_t date = {(int16_t)y, (uint8_t)m, (uint8_t)d};
+    return (int64_t)station_days_from_civil(date) * 86400 + h * 3600 + min * 60 -
+           STATION_UTC_OFFSET_S;
+}
+
+// The Hanoi reply, fetched at local 2026-12-02 00:15.
+static station_weather_cache_t hanoi_cache(void)
+{
+    station_weather_cache_t c = {.valid = true, .fetched_utc = L(2026, 12, 2, 0, 15)};
+    CHECK(station_forecast_parse(hanoi, hanoi_len, &c.forecast));
+    return c;
+}
+
+static void test_build_none(void)
+{
+    const station_weather_cache_t c = {.valid = false};
+    station_weather_t w;
+    station_weather_build(&c, L(2026, 12, 2, 9, 0), false, "Hanoi", &w);
+    CHECK_EQ_INT(w.mode, STATION_WEATHER_NONE);
+}
+
+static void test_build_current(void)
+{
+    const station_weather_cache_t c = hanoi_cache();
+    station_weather_t w;
+    station_weather_build(&c, L(2026, 12, 2, 0, 20), false, "Hanoi", &w);
+    CHECK_EQ_INT(w.mode, STATION_WEATHER_CURRENT);
+    CHECK_EQ_INT(w.temp_c, 22);
+    CHECK_EQ_INT(w.sky, STATION_SKY_DRIZZLE);
+    CHECK_EQ_INT(w.high_c, 28);
+    CHECK_EQ_INT(w.low_c, 22);
+    CHECK_EQ_INT(w.rain_pct, 76);
+    CHECK(!w.stale);
+    CHECK_STR(w.place, "Hanoi");
+}
+
+static void test_build_stale(void)
+{
+    const station_weather_cache_t c = hanoi_cache();
+    station_weather_t w;
+    station_weather_build(&c, L(2026, 12, 2, 2, 16), false, "Hanoi", &w);
+    CHECK(w.stale);
+    CHECK(same_date(w.fetched_date, 2026, 12, 2));
+    CHECK_EQ_INT(w.fetched_hour, 0);
+    CHECK_EQ_INT(w.fetched_minute, 15);
+    station_weather_build(&c, L(2026, 12, 2, 2, 15), false, "Hanoi", &w);
+    CHECK(!w.stale);
+}
+
+static void test_build_evening(void)
+{
+    const station_weather_cache_t c = hanoi_cache();
+    station_weather_t w;
+    station_weather_build(&c, L(2026, 12, 2, 23, 0), true, "Hanoi", &w);
+    CHECK_EQ_INT(w.mode, STATION_WEATHER_TOMORROW);
+    CHECK_EQ_INT(w.high_c, 28);
+    CHECK_EQ_INT(w.low_c, 22);
+    CHECK_EQ_INT(w.rain_pct, 47);
+}
+
+static void test_build_yesterday(void)
+{
+    const station_weather_cache_t c = hanoi_cache();
+    station_weather_t w;
+    station_weather_build(&c, L(2026, 12, 3, 9, 0), false, "Hanoi", &w);
+    CHECK_EQ_INT(w.mode, STATION_WEATHER_CURRENT);
+    CHECK_EQ_INT(w.high_c, 28);
+    CHECK_EQ_INT(w.low_c, 22);
+    CHECK_EQ_INT(w.rain_pct, 47);
+    CHECK(w.stale);
+    CHECK(same_date(w.fetched_date, 2026, 12, 2));
+}
+
+static void test_build_too_old(void)
+{
+    const station_weather_cache_t c = hanoi_cache();
+    station_weather_t w;
+    station_weather_build(&c, L(2026, 12, 4, 9, 0), false, "Hanoi", &w);
+    CHECK_EQ_INT(w.mode, STATION_WEATHER_NONE);
+    station_weather_build(&c, L(2026, 12, 3, 23, 0), true, "Hanoi", &w);
+    CHECK_EQ_INT(w.mode, STATION_WEATHER_NONE);
+}
+
 int main(void)
 {
     hanoi_len = read_fixture("fixtures/open_meteo_hanoi.json", hanoi, sizeof(hanoi));
@@ -162,6 +250,12 @@ int main(void)
     test_parse_hanoi();
     test_parse_rounding_and_null();
     test_parse_rejects();
+    test_build_none();
+    test_build_current();
+    test_build_stale();
+    test_build_evening();
+    test_build_yesterday();
+    test_build_too_old();
     if (check_failures != 0) {
         fprintf(stderr, "test_station_forecast: %d check(s) failed\n", check_failures);
         return 1;

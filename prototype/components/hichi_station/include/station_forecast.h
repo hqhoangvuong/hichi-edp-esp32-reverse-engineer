@@ -9,6 +9,8 @@
 
 #include "station_date.h"
 #include "station_icons.h"
+#include "station_schedule.h"
+#include "station_screen.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -29,6 +31,20 @@ station_sky_t station_sky_from_wmo(int code);
 bool station_forecast_url(const char *latitude, const char *longitude, char *out, size_t size);
 // False for anything but a complete reply with both days; out is then untouched.
 bool station_forecast_parse(const char *json, size_t len, station_forecast_t *out);
+
+enum { STATION_STALE_AFTER_S = 2 * 3600 };
+
+typedef struct {
+    bool valid;
+    int64_t fetched_utc;
+    station_forecast_t forecast;
+} station_weather_cache_t;  // kept in RTC memory by the app
+
+// The strip's weather for the update at now_utc. evening selects tomorrow's
+// forecast (station_next_t.last_of_day). Uses the forecast day that matches
+// the target date, or mode NONE when there is none. place is copied (cut to fit).
+void station_weather_build(const station_weather_cache_t *cache, int64_t now_utc, bool evening,
+                           const char *place, station_weather_t *out);
 
 #ifdef __cplusplus
 }
