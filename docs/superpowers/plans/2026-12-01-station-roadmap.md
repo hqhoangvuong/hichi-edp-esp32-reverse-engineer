@@ -21,7 +21,7 @@ Detailed plan: `docs/superpowers/plans/2026-12-01-station-1-calendar-screen.md`
 
 - [ ] 1. Git-ignored local settings file for Wi-Fi and city
 - [x] 2. Schedule logic: on-the-hour wakes, 23:00–06:00 pause, evening "tomorrow" update, daily time sync
-- [ ] 3. Open-Meteo request and response parsing; weather codes to the 7 icons (tested with recorded replies)
+- [x] 3. Open-Meteo request and response parsing; weather codes to the 7 icons (tested with recorded replies)
 - [ ] 4. Weather memory across deep sleep; stale after 2 hours
 - [ ] 5. Wi-Fi connect: fast reconnect, time limit, radio off afterwards
 - [ ] 6. HTTPS download with size limit and timeout
