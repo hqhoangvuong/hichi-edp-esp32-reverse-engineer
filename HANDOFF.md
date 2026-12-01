@@ -30,6 +30,7 @@ Confidence conventions: **verified** = directly observed in the binary, schemati
 | Prototype display driver (ESP-IDF 6.1) | Single-file version built and run on the **original** unit with owner approval (app-only flash): 21.0 s full refresh, 160 ms power-off, hibernate sent, frame-skip cache verified (`prototype/README.md`) |
 | Layered driver, graphics/fonts, preview tool | Host-tested; pin-level trace identical to the hardware-tested version and to the evidence JSON. Built with `idf.py` (ESP-IDF 6.1, Windows), no warnings. Run on the **original** unit 2026-11-30 (app-only, owner-approved): 21,012 ms refresh, 160 ms power-off, 100 ms settle confirmed by log timestamps, same-boot skip works; owner visually confirmed the screen. A reset of the unset clock was missed by the 24 h age rule; fixed with a clock run in RTC memory, confirmed on hardware 2026-12-01. `gfx_demo` ran 2026-12-01 (21,018 ms refresh); owner reports the screen matches `tools/epd-preview.html` |
 | Sensor / timer-wake prototype | Built; run on original unit; ADC readings logged, not calibrated against meter/thermometer |
+| Weather and calendar firmware | Design `docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md`; roadmap `docs/superpowers/plans/2026-12-01-station-roadmap.md`. Plan 1 (calendar screen) done: `prototype/components/hichi_station` host-tested; `prototype/station` ran on the original unit 2026-12-01 (app-only, owner-approved): 13,944 ms refresh, owner reports the screen sharp, button confirmed on GPIO2. `prototype/station` is the installed app |
 | Logic-analyzer capture of stock firmware | Not done |
 | Spare-hardware bring-up | Not done (no spare tested) |
 
@@ -59,7 +60,7 @@ Source: seller schematic `IMG_1228.jpeg` (rotated inspection copy available). Th
 |---|---:|---|
 | NTC temperature ADC | 0 | Analog input; NTC upper leg |
 | Battery voltage ADC | 1 | Analog input; 10k/10k divider |
-| Button | 2 | Drawn to GPIO2, active low, 4.7k pull-up; conflicting GPIO21 text beside switch; verify physically and in binary |
+| Button | 2 | Active low, 4.7k pull-up (seller schematic). **GPIO2 confirmed by hardware test 2026-12-01** (`prototype/station` button probe); the "GPIO21" text beside the switch is a drawing error |
 | EN label | 3 | Ambiguous standalone label. Stock firmware drives it high at display setup (+100 ms) and may lower it in the sleep path; the prototype mirrors this. Board role unverified |
 | EPD SCK | 4 | Output |
 | EPD MOSI | 5 | Output |
@@ -68,7 +69,7 @@ Source: seller schematic `IMG_1228.jpeg` (rotated inspection copy available). Th
 | EPD BUSY | 8 | Input; active low (busy while low), from binary and prototype runs |
 | GPIO9 | 9 | No external connection shown; boot strap |
 | EPD CS | 10 | Output |
-| GPIO20/21 | 20/21 | Marked unconnected at module symbol; verify button inconsistency |
+| GPIO20/21 | 20/21 | Marked unconnected at module symbol; not the button (hardware test). Planned I2C bus for AHT20 and DS3231 (station plan 3) |
 
 GPIO2, GPIO8 and GPIO9 are ESP32-C3 strapping pins: avoid changing external levels during reset. Native USB is already functional; avoid interfering with USB Serial/JTAG. No display MISO shown.
 
@@ -137,7 +138,7 @@ Application entry = `0x403807E4`. Import `hichi-app0.bin` for focused applicatio
 | 5. Application | Weather + Vietnamese lunar/Gregorian calendar + photo modes; Wi-Fi provisioning; offline handling; scheduling; comparison with stock device |
 | 6. OTA / hardening | Authenticated configuration, HTTPS, bounded requests, credential protection, rollback/recovery strategy, tests and documented flashing; only after owner approval on test hardware |
 
-Phase status (2026-11-30): phase 0 complete except the auto-analysis flag; phase 1 statically complete, capture and datasheet outstanding; phase 2 met on the original unit only (owner-approved), spare bring-up and measured sleep current outstanding; phase 3 started (ADC + timer wake logged, uncalibrated; button GPIO unresolved); phases 4–6 not started.
+Phase status (2026-11-30): phase 0 complete except the auto-analysis flag; phase 1 statically complete, capture and datasheet outstanding; phase 2 met on the original unit only (owner-approved), spare bring-up and measured sleep current outstanding; phase 3 started (ADC + timer wake logged, uncalibrated; button confirmed on GPIO2 on 2026-12-01); phases 4–6 not started.
 
 The prototypes use **ESP-IDF 6.1** (RISC-V GCC 15.2.0, esptool 5.3.1), not Arduino; see `prototype/README.md` for build commands. The original proposal follows. Proposed framework: Arduino-ESP32 3.3.2 initially to match recovered build, using Arduino CLI or a PlatformIO environment that actually supports that core and target. Pin versions after a build test; official PlatformIO platform compatibility with this specific Arduino version is not assumed. Keep ESP-IDF migration optional. Use a custom driver if no compatible library can be proven; avoid speculative waveform changes.
 
@@ -152,8 +153,9 @@ The display driver report and a working prototype exist. Remaining work, roughly
 1. **Power-path safety (SCHEMATIC-REVIEW S-01):** USB 5 V appears on P1 pin 2. Measure before connecting any cell to P1.
 2. **Display corroboration:** logic-analyzer capture of stock cold start, full refresh and sleep (procedure in `display-driver-findings.md`); obtain panel/controller documentation for HINK-E042A11-FPC-A0; measure panel sleep current.
 3. **Layered driver on hardware:** the display app ran on the original unit (`prototype/README.md`, *Layered driver on COM4*). Owner visually confirmed the screen. The clock-run fix is confirmed on hardware. `prototype/gfx_demo` ran and is installed; the owner reports the screen matches `tools/epd-preview.html`. Compare the photo with `tools/epd-preview.html`. Then, with approval, repeat it on an equivalent spare.
-4. **Sensors and wake (phase 3):** calibrate battery and NTC against a meter/thermometer; resolve button GPIO2 vs GPIO21 and the GPIO3 role by continuity test before enabling button wake.
-5. **Panel care:** 100 ms settle confirmed on hardware; 24 h maximum age works within one clock run; the reset gap found on hardware is fixed with a clock run and confirmed on hardware; the 0–40 °C gate is host-tested only, since no app passes a temperature yet. `controller_id` read REV `06 01 01`, which neither datasheet documents (`PANEL-RESEARCH.md`). Faster refresh: no vendor fast mode exists for this panel family; the only documented lever is the frame rate (0x30). The experiment (`prototype/frame_rate_test`) measured 16.1 s at 65 Hz and 13.9 s at 75 Hz against 21.0 s at 50 Hz; the owner reports the 75 Hz image looks the same as 50 Hz. The owner made 75 Hz the driver default (second documented deviation in `check_epd_trace.py`). `gfx_demo` with the 75 Hz default ran on the original unit (13,948 ms refresh); the owner reports the screen looks the same as at 50 Hz. Untested at low temperature. `gfx_demo` is the installed app.
-6. Phase 4 onward only after the above.
+4. **Sensors and wake (phase 3):** calibrate battery and NTC against a meter/thermometer; trace the GPIO3 role. The button is on GPIO2 (hardware test 2026-12-01), so button wake can be enabled.
+5. **Weather and calendar firmware:** continue with plan 2 (time, Wi-Fi and weather) of `docs/superpowers/plans/2026-12-01-station-roadmap.md`. Prototype on USB power; keep P1 empty until the battery phase.
+6. **Panel care:** 100 ms settle confirmed on hardware; 24 h maximum age works within one clock run; the reset gap found on hardware is fixed with a clock run and confirmed on hardware; the 0–40 °C gate is host-tested only, since no app passes a temperature yet. `controller_id` read REV `06 01 01`, which neither datasheet documents (`PANEL-RESEARCH.md`). Faster refresh: no vendor fast mode exists for this panel family; the only documented lever is the frame rate (0x30). The experiment (`prototype/frame_rate_test`) measured 16.1 s at 65 Hz and 13.9 s at 75 Hz against 21.0 s at 50 Hz; the owner reports the 75 Hz image looks the same as 50 Hz. The owner made 75 Hz the driver default (second documented deviation in `check_epd_trace.py`). `gfx_demo` with the 75 Hz default ran on the original unit (13,948 ms refresh); the owner reports the screen looks the same as at 50 Hz. Untested at low temperature. The installed app is now `prototype/station` (plan 1 sample screen and button probe).
+7. Phase 4 onward only after the above.
 
 Any further flash of the original unit needs fresh owner approval and should remain app-only.

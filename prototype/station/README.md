@@ -31,3 +31,11 @@ idf.py -p COM4 monitor --no-reset
 ## Reading the log
 
 `station: Sample screen refreshed in N ms` reports the update. Each window ends with `button probe: GPIO2 low in N of 600 samples, GPIO21 low in K of 600 samples`. Press the button a few times during a window: the pin with many low samples is the button; the other should stay at 0.
+
+## Run on the original unit (2026-12-01)
+
+With owner approval, the app was flashed app-only at 0x10000 on COM4 (273,088 bytes, hash verified) and started with `--after watchdog-reset`. The log was captured with DTR and RTS held low, so opening the port did not reset the chip.
+
+- Refresh: `full refresh: BUSY released after 13944 ms`, power-off 154 ms; the app logged `Sample screen refreshed in 15234 ms` (reset, init, transfer, refresh, power-off and settle) (*hardware test*).
+- Screen: the owner reports the screen is sharp, including the 9 px text (weekday row, "INDOOR", event names) (*owner report*).
+- Button: while the owner pressed the button, GPIO2 read low in 5, 66 and 57 of 600 samples in three 30-second windows; GPIO21 read low in none (*hardware test*). **The button is on GPIO2.** This settles Q1 in `reverse-engineering/schematic.yaml` and S-04 in `SCHEMATIC-REVIEW.md`, and leaves GPIO20/21 free for the I2C bus of plan 3.

@@ -76,6 +76,7 @@ nets:
     requires: [rtc_gpio]
     evidence:
       - "seller_schematic: wired to GPIO2, but text 'GPIO21' beside the switch (see Q1)"
+      - "hardware_test 2026-12-01: prototype/station button probe; GPIO2 read low while the owner pressed SW1 (5, 66 and 57 of 600 samples in three 30 s windows), GPIO21 never (0 of 600)"
   EN:
     kind: digital
     desc: >-
@@ -189,6 +190,8 @@ open_questions:
   - id: Q1
     text: SW1 is wired to GPIO2 on the drawing but labelled "GPIO21"; GPIO21 is marked NC. Which is real?
     resolve_by: continuity test SW1 -> U1 pin; search binary for GPIO2/GPIO21 input config and wake mask.
+    status: resolved
+    resolution: "GPIO2 (hardware test 2026-12-01, prototype/station button probe); the GPIO21 text is a drawing error."
   - id: Q2
     text: Where does GPIO3 "EN" go on the PCB, and what does it enable?
     resolve_by: trace PCB from U1 GPIO3; measure rail changes when firmware toggles GPIO3.

@@ -15,7 +15,7 @@ Detailed plan: `docs/superpowers/plans/2026-12-01-station-1-calendar-screen.md`
 - [x] 5. Weather icons (7) and battery icon
 - [x] 6. Screen texts and grid geometry (4, 5 or 6 rows)
 - [x] 7. Screen drawing (layout A) and 7 host renders checked in the preview tool
-- [ ] 8. Device app: sample screen and button-pin log **[approval]**; owner checks small-text sharpness
+- [x] 8. Device app: sample screen and button-pin log **[approval]**; owner checks small-text sharpness
 
 ## Plan 2: Time, Wi-Fi and weather (USB power)
 
