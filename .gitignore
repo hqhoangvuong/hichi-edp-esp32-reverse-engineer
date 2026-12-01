@@ -12,3 +12,4 @@ reverse-engineering/decompiled/
 .superpowers/
 /.venv/
 /.fonts/
+__pycache__/
