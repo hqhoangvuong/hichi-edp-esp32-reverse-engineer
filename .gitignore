@@ -10,3 +10,5 @@ evidence/private/
 .env.*
 reverse-engineering/decompiled/
 .superpowers/
+/.venv/
+/.fonts/

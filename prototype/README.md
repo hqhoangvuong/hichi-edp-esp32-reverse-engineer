@@ -78,6 +78,8 @@ python3 -m venv .venv && .venv/bin/pip install -r tools/requirements-fonts.txt
 .venv/bin/python tools/gen_fonts.py --font-dir /usr/share/fonts/noto
 ```
 
+The font directory must hold the hinted `NotoSans-Regular.ttf` and `NotoSans-Bold.ttf` from the NotoSans-v2.015 release; their SHA-256 values are in every generated file. Pillow must have its Raqm layout, which loads only when FriBiDi is installed or on `LD_LIBRARY_PATH`. The generator refuses to run without it. With Pillow 11.3.0 (FreeType 2.13.3) and Raqm, the committed fonts regenerate byte for byte. Without Raqm, a few advances and accent positions move by a pixel.
+
 ## Spare-hardware acceptance
 
 The records in this and the following sections, up to [Layered driver on COM4](#layered-driver-on-com4), were made with the pre-refactor single-file driver.

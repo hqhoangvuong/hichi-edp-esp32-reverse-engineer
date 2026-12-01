@@ -324,6 +324,24 @@ static void test_demo_uses_all_colours(void)
     CHECK(seen[0] && seen[1] && seen[2] && seen[3]);
 }
 
+// Fonts used by the station layout (prototype/components/hichi_station).
+static void test_station_fonts(void)
+{
+    const hichi_font_t *vi[] = {&hichi_font_sans_12, &hichi_font_sans_bold_9, &hichi_font_sans_bold_12,
+                                &hichi_font_sans_bold_16, &hichi_font_sans_bold_20};
+    const int sizes[] = {12, 9, 12, 16, 20};
+    for (size_t i = 0; i < sizeof(vi) / sizeof(vi[0]); ++i) {
+        CHECK_EQ_INT(vi[i]->size_px, sizes[i]);
+        CHECK(hichi_font_glyph(vi[i], 0x00B0) != NULL);  // °
+        CHECK(hichi_font_glyph(vi[i], 0x00B7) != NULL);  // ·
+        CHECK(hichi_font_glyph(vi[i], 0x2026) != NULL);  // …
+        CHECK(hichi_font_glyph(vi[i], 0x1EBF) != NULL);  // ế (Tết)
+    }
+    CHECK_EQ_INT(hichi_font_sans_bold_digits_38.size_px, 38);
+    CHECK(hichi_font_glyph(&hichi_font_sans_bold_digits_38, 0x2212) != NULL);  // −
+    CHECK(hichi_font_glyph(&hichi_font_sans_bold_digits_38, 0x00B0) != NULL);
+}
+
 int main(void)
 {
     test_packing();
@@ -333,6 +351,7 @@ int main(void)
     test_bitmaps();
     test_text();
     test_demo_uses_all_colours();
+    test_station_fonts();
     if (check_failures != 0) {
         fprintf(stderr, "test_gfx: %d check(s) failed\n", check_failures);
         return 1;

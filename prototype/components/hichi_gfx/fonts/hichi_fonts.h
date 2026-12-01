@@ -8,3 +8,9 @@ extern const hichi_font_t hichi_font_sans_14;  // 14 px, 240 glyphs, 3414 B
 extern const hichi_font_t hichi_font_sans_20;  // 20 px, 240 glyphs, 6541 B
 extern const hichi_font_t hichi_font_sans_bold_28;  // 28 px, 240 glyphs, 12335 B
 extern const hichi_font_t hichi_font_sans_bold_digits_72;  // 72 px, 23 glyphs, 4403 B
+extern const hichi_font_t hichi_font_sans_12;  // 12 px, 240 glyphs, 2541 B
+extern const hichi_font_t hichi_font_sans_bold_9;  // 9 px, 240 glyphs, 1661 B
+extern const hichi_font_t hichi_font_sans_bold_12;  // 12 px, 240 glyphs, 2595 B
+extern const hichi_font_t hichi_font_sans_bold_16;  // 16 px, 240 glyphs, 4576 B
+extern const hichi_font_t hichi_font_sans_bold_20;  // 20 px, 240 glyphs, 6547 B
+extern const hichi_font_t hichi_font_sans_bold_digits_38;  // 38 px, 23 glyphs, 1297 B

@@ -8,6 +8,10 @@ Pillow/FreeType versions, which are recorded in every generated file.
 
     python3 -m venv .venv && .venv/bin/pip install -r tools/requirements-fonts.txt
     .venv/bin/python tools/gen_fonts.py --font-dir /usr/share/fonts/noto
+
+Use the hinted NotoSans-Regular.ttf and NotoSans-Bold.ttf of the NotoSans-v2.015
+release (SHA-256 recorded in every generated file). Pillow's Raqm layout must be
+available (it needs FriBiDi), or existing fonts change by a pixel here and there.
 """
 import argparse
 import hashlib
@@ -44,6 +48,13 @@ FONTS = [
     ('sans_20', 'NotoSans-Regular.ttf', 20, 'vi'),
     ('sans_bold_28', 'NotoSans-Bold.ttf', 28, 'vi'),
     ('sans_bold_digits_72', 'NotoSans-Bold.ttf', 72, 'digits'),
+    # Station layout (prototype/components/hichi_station).
+    ('sans_12', 'NotoSans-Regular.ttf', 12, 'vi'),
+    ('sans_bold_9', 'NotoSans-Bold.ttf', 9, 'vi'),
+    ('sans_bold_12', 'NotoSans-Bold.ttf', 12, 'vi'),
+    ('sans_bold_16', 'NotoSans-Bold.ttf', 16, 'vi'),
+    ('sans_bold_20', 'NotoSans-Bold.ttf', 20, 'vi'),
+    ('sans_bold_digits_38', 'NotoSans-Bold.ttf', 38, 'digits'),
 ]
 
 
@@ -176,6 +187,12 @@ def main():
     parser.add_argument('--font-dir', type=Path, default=Path('/usr/share/fonts/noto'))
     parser.add_argument('--out', type=Path, default=OUT)
     args = parser.parse_args()
+    # The committed fonts were rasterized with Pillow's Raqm layout, which
+    # changes some advances and glyph offsets by a pixel. Pillow's wheels load
+    # Raqm only when FriBiDi (libfribidi.so.0 / fribidi-0.dll) can be found.
+    if not features.check('raqm'):
+        raise SystemExit('Pillow has no Raqm layout: make FriBiDi loadable '
+                         '(e.g. LD_LIBRARY_PATH=<dir with libfribidi.so.0>)')
     args.out.mkdir(parents=True, exist_ok=True)
     header = [
         '#pragma once',
