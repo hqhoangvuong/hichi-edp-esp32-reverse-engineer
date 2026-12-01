@@ -1,0 +1,6 @@
+CONFIG_IDF_TARGET="esp32c3"
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_FREERTOS_HZ=1000
+# Log over native USB only, so UART0 no longer drives GPIO21 (and GPIO20/21
+# stay free for I2C in plan 3).
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
