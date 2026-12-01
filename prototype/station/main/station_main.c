@@ -1,7 +1,6 @@
 // Station app, plan 1: shows the sample screen (fixed date, no Wi-Fi), then
 // logs which pin the button pulls low, in 30-second windows, forever.
 
-#include "button_probe.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -42,9 +41,5 @@ void app_main(void)
         ESP_LOGI(TAG, "Sample screen %s in %lld ms", outcome_text(outcome), (long long)elapsed_ms);
     } else {
         ESP_LOGE(TAG, "Display update failed: %s", esp_err_to_name(result));
-    }
-    for (;;) {
-        ESP_LOGI(TAG, "Press the button a few times now (30 s window)");
-        button_probe_window(30);
     }
 }

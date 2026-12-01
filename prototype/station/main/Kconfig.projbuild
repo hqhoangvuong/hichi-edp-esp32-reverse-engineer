@@ -1,0 +1,38 @@
+menu "Station settings (until the setup page)"
+
+    config STATION_WIFI_SSID
+        string "Wi-Fi network name"
+        default ""
+        help
+            2.4 GHz network the station joins once per wake. Stored only in the
+            git-ignored sdkconfig; never logged.
+
+    config STATION_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+        help
+            Stored only in the git-ignored sdkconfig; never logged.
+
+    config STATION_PLACE
+        string "Place name shown on the screen"
+        default "Hanoi"
+
+    config STATION_LATITUDE
+        string "Latitude for the forecast (decimal degrees)"
+        default "21.0245"
+
+    config STATION_LONGITUDE
+        string "Longitude for the forecast (decimal degrees)"
+        default "105.8412"
+
+    config STATION_ACTIVE_START_HOUR
+        int "First update of the day (hour)"
+        range 0 23
+        default 6
+
+    config STATION_ACTIVE_END_HOUR
+        int "Last update of the day (hour)"
+        range 0 23
+        default 23
+
+endmenu
