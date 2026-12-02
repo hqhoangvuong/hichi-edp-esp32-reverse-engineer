@@ -27,7 +27,7 @@ Use 3.3 V, never 5 V, and one pair of pull-ups (2.0–4.7 kΩ). Keep SCL on GPIO
 
 ## Phone setup
 
-The code is host-tested and builds; it has not run on the device yet (2026-12-03), so what phones do with it is *inference*.
+It ran on the original unit on 2026-12-03 (see the run below); what the owner's phone showed is not recorded.
 
 Setup opens on the first boot without saved settings (once per reset), after holding the button for at least 3 seconds, and at every boot with `STATION_FORCE_SETUP`. A short press refreshes the screen at once. Do not hold the button while plugging in.
 
@@ -84,6 +84,16 @@ station: sleep: next wake 16:00 (3520 s)
 ```
 
 `settings: none`, `settings: using the defaults (…)`, `setup: access point up`, `setup: saved, restarting`, `setup: timeout`, `setup: failed (…)`, `wake: cause=button` and `settings: saved, N of M NVS entries free` belong to setup and settings. `time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the DS3231 was off (without a DS3231, the ESP32's own clock), followed by `clock: ds3231 set` or `clock: ds3231 set failed`. After a reset it also appears, and reads `time: synced (clock was not set)` only when no clock was usable. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Without a usable module the first lines read `i2c: … missing` or `i2c: failed (…)`, `indoor: unavailable (…)`, and `clock: system (ds3231 …)` or `clock: unknown (ds3231 …)`. `ds3231 not believed` means it answers, but its last write failed or it is behind the last internet sync. `wake: early, waiting N s` is the wait for the hour. The soak test, when switched on, runs at every wake (about 110 s for 100 reads) and logs `soak: N reads, sht3x errors A, ds3231 errors D, ds3231 stopped S`; only a run with `stopped 0` says anything about the DS3231's data. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
+
+## Plan 4 run on the original unit (2026-12-03)
+
+With owner approval the build was flashed app-only at 0x10000 on COM4 (same chip and stock partition table checked read-only first, image hash-verified). *Hardware test* unless marked. The rest of the plan's hardware run was **skipped by owner decision** and is not verified: a page opening by itself and the phone used, the error page after a mistake, what the calendar showed, the values filled in again on the second page, two phones, holding the button for exactly 3 s or 15 s, a wrong Wi-Fi password, settings across a power cut, and the 10-minute timeout.
+
+- First boot without settings: `settings: none`, the setup screen drawn, `setup: access point up` 27 s after the reset.
+- First save: `settings: saved, 456 of 630 NVS entries free`, restart, then Wi-Fi in 4,224 ms at -64 dBm with the password typed on the phone, time synced on the first attempt, 704 bytes of weather and a screen refresh. The settings came back from NVS after the software restart.
+- Button: a short press logged `wake: cause=button` and refreshed at once (Wi-Fi 1,953 ms); a hold was recognised as a long press and opened setup again. A second save (457 of 630 entries free) restarted into Wi-Fi at -69 dBm, synced and drew the screen. Saving twice did not use up NVS space.
+- Panel: the five logged refreshes took 21,926–21,932 ms, as in Plan 3.
+- Log privacy: no access-point name, MAC or IP-assignment line, and not the network's name (compared with the network the PC was on). The Wi-Fi password could not be compared, as it was not known to the check; no log statement in the code prints a setting. Log: private.
 
 ## Plan 3 run on the original unit (2026-12-02)
 

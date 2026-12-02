@@ -51,7 +51,7 @@ Detailed plan: `docs/superpowers/plans/2026-12-02-station-4-phone-setup.md`
 - [x] 4. Access point and captive portal (random password, 10-minute limit)
 - [x] 5. Setup page: Wi-Fi, city, hours, holidays, birthdays
 - [x] 6. Save and restart; first boot opens setup
-- [ ] 7. Full setup from a phone **[approval]**
+- [ ] 7. Full setup from a phone **[approval]** — ran in part 2026-12-03; the rest skipped by owner decision (see `prototype/station/README.md`)
 
 ## Plan 5: Battery
 
