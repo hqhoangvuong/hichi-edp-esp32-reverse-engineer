@@ -1,9 +1,11 @@
 #pragma once
 
 // Station-mode Wi-Fi for one wake. Tries the channel and access point of the
-// last success first (kept in RTC memory), then a normal scan. Credentials are
-// never logged. Configuration stays in RAM (WIFI_STORAGE_RAM), so nothing is
-// written to the Wi-Fi namespaces of NVS.
+// last success first (kept in RTC memory), then a normal scan. Neither this
+// code nor the Wi-Fi library (its INFO messages are switched off) logs the
+// network name, the router's MAC or the LAN address. The driver's NVS use is
+// off (nvs_enable = 0, WIFI_STORAGE_RAM): the stock firmware's saved Wi-Fi
+// settings are neither read nor written.
 
 #include "esp_err.h"
 

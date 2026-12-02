@@ -7,6 +7,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include <sys/time.h>
 #include <time.h>
 
 #include "esp_attr.h"
@@ -67,7 +68,8 @@ static void fetch_weather(int64_t now)
         ESP_LOGW(TAG, "weather: fetch failed (%s)", esp_err_to_name(err));
         return;
     }
-    ESP_LOGI(TAG, "weather: fetched %u bytes", (unsigned)length);
+    ESP_LOGI(TAG, "weather: fetched %u bytes (main stack: %u bytes never used)", (unsigned)length,
+             (unsigned)uxTaskGetStackHighWaterMark(NULL));
     station_forecast_t forecast;
     if (!station_forecast_parse(s_body, length, &forecast)) {
         ESP_LOGW(TAG, "weather: reply rejected");
@@ -93,10 +95,25 @@ static void go_online(void)
     }
     ESP_LOGI(TAG, "wifi: connected in %d ms", elapsed_ms);
     if (station_time_sync_due(time(NULL), s_last_sync_utc)) {
+        // How far the clock had drifted since the last sync (timer drift is
+        // only visible here, since time() and the sleep timer share a clock).
+        struct timeval before, after;
+        gettimeofday(&before, NULL);
+        const bool was_valid = station_clock_valid(before.tv_sec);
+        const int64_t start_us = esp_timer_get_time();
         err = time_sync(SNTP_TIMEOUT_MS);
         if (err == ESP_OK) {
+            gettimeofday(&after, NULL);
             s_last_sync_utc = time(NULL);
-            ESP_LOGI(TAG, "time: synced");
+            if (was_valid) {
+                const int64_t expected_us = (int64_t)before.tv_sec * 1000000 + before.tv_usec +
+                                            (esp_timer_get_time() - start_us);
+                const int64_t actual_us = (int64_t)after.tv_sec * 1000000 + after.tv_usec;
+                ESP_LOGI(TAG, "time: synced (clock was off by %lld ms)",
+                         (long long)((actual_us - expected_us) / 1000));
+            } else {
+                ESP_LOGI(TAG, "time: synced (clock was not set)");
+            }
         } else {
             ESP_LOGW(TAG, "time: sync failed (%s)", esp_err_to_name(err));
         }

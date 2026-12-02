@@ -5,12 +5,12 @@
 
 #include "esp_attr.h"
 #include "esp_event.h"
+#include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
-#include "nvs_flash.h"
 
 #define CONNECTED_BIT BIT0
 #define FAILED_BIT BIT1
@@ -36,16 +36,12 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 static esp_err_t prepare(void)
 {
     if (!s_netif_ready) {
-        esp_err_t err = nvs_flash_init();  // Wi-Fi keeps PHY calibration in NVS
-        if (err != ESP_OK) {
-            return err;
-        }
         s_events = xEventGroupCreate();
         if (s_events == NULL) {
             return ESP_ERR_NO_MEM;
         }
         ESP_ERROR_CHECK(esp_netif_init());
-        err = esp_event_loop_create_default();
+        const esp_err_t err = esp_event_loop_create_default();
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
             return err;
         }
@@ -56,7 +52,13 @@ static esp_err_t prepare(void)
         s_netif_ready = true;
     }
     if (!s_wifi_ready) {
-        const wifi_init_config_t config = WIFI_INIT_CONFIG_DEFAULT();
+        // The Wi-Fi library prints the network name and the router's MAC at
+        // INFO ("connected with ..."), and the IP handler prints the LAN
+        // address: keep both out of the log.
+        esp_log_level_set("wifi", ESP_LOG_WARN);
+        esp_log_level_set("esp_netif_handlers", ESP_LOG_WARN);
+        wifi_init_config_t config = WIFI_INIT_CONFIG_DEFAULT();
+        config.nvs_enable = 0;  // never read the stock firmware's saved Wi-Fi settings
         esp_err_t err = esp_wifi_init(&config);
         if (err == ESP_OK) {
             err = esp_wifi_set_storage(WIFI_STORAGE_RAM);

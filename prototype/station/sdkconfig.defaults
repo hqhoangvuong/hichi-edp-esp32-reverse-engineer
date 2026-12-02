@@ -7,6 +7,9 @@ CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 # The Hichi's real partition layout (build checks only; flashing is app-only).
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+# Keep the radio's calibration out of NVS (the stock firmware's NVS stays
+# untouched); the radio then calibrates fully on each wake.
+CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE=n
 # TLS for the weather download runs on the main task.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 # Wi-Fi settings and place: idf.py menuconfig -> "Station settings". They are

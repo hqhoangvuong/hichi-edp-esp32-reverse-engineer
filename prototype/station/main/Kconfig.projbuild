@@ -4,8 +4,9 @@ menu "Station settings (until the setup page)"
         string "Wi-Fi network name"
         default ""
         help
-            2.4 GHz network the station joins once per wake. Stored only in the
-            git-ignored sdkconfig; never logged.
+            2.4 GHz WPA2 network the station joins once per wake. Stored only in
+            the git-ignored sdkconfig; never logged (the Wi-Fi library's own INFO
+            messages, which would print it, are switched off).
 
     config STATION_WIFI_PASSWORD
         string "Wi-Fi password"
@@ -16,6 +17,9 @@ menu "Station settings (until the setup page)"
     config STATION_PLACE
         string "Place name shown on the screen"
         default "Hanoi"
+        help
+            At most 23 bytes of UTF-8 are shown (Vietnamese letters with marks
+            take 2-3 bytes each).
 
     config STATION_LATITUDE
         string "Latitude for the forecast (decimal degrees)"
@@ -29,6 +33,8 @@ menu "Station settings (until the setup page)"
         int "First update of the day (hour)"
         range 0 23
         default 6
+        help
+            Must be earlier than the last update hour; otherwise 06-23 is used.
 
     config STATION_ACTIVE_END_HOUR
         int "Last update of the day (hour)"

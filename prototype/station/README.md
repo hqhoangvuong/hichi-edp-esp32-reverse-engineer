@@ -13,7 +13,7 @@ Not yet: indoor temperature and the DS3231 clock (plan 3), birthdays and the pho
 
 ## Settings
 
-Until the setup page exists, the settings come from `idf.py menuconfig` → **Station settings (until the setup page)**: Wi-Fi name and password, the place name shown on screen, latitude and longitude for the forecast (decimal degrees), and the first and last update hour. They are stored in `prototype/station/sdkconfig`, which git ignores; never copy them into `sdkconfig.defaults`. The app never logs the Wi-Fi name or password. Wi-Fi configuration is kept in RAM, so nothing is written to the Wi-Fi part of NVS.
+Until the setup page exists, the settings come from `idf.py menuconfig` → **Station settings (until the setup page)**: Wi-Fi name and password, the place name shown on screen, latitude and longitude for the forecast (decimal degrees), and the first and last update hour. They are stored in `prototype/station/sdkconfig`, which git ignores; never copy them into `sdkconfig.defaults`. Neither the app nor the Wi-Fi library logs the Wi-Fi name, the password, the router's MAC address or the LAN address (the library's own INFO messages are switched off). The Wi-Fi driver's NVS use and the radio's calibration storage are off, so the stock firmware's NVS data is neither read nor written; the app writes only the display driver's `hichi_epd` record. The radio therefore calibrates fully on each wake.
 
 ## Build
 
@@ -51,7 +51,7 @@ station: display: refreshed in 15200 ms
 station: sleep: next wake 16:00 (3520 s)
 ```
 
-`time: synced` appears on the first update of each day and after a reset. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
+`time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the sleep timer drifted since the previous day; after a reset it reads `time: synced (clock was not set)`. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
 
 ## Plan 1 run on the original unit (2026-12-01)
 
