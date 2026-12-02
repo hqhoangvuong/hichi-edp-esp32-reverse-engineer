@@ -37,8 +37,8 @@ Detailed plan: `docs/superpowers/plans/2026-12-02-station-3-aht20-ds3231.md`
 - [x] 2. I2C bus check at boot
 - [x] 3. DS3231 driver (UTC, stopped-clock detection)
 - [x] 4. AHT20 driver (checksum, °C and %RH)
-- [ ] 5. DS3231 as the clock; internet time corrects it
-- [ ] 6. AHT20 indoor readings, offset, panel 0–40 °C gate, graceful absence
+- [x] 5. DS3231 as the clock; internet time corrects it
+- [x] 6. AHT20 indoor readings, offset, panel 0–40 °C gate, graceful absence
 - [ ] 7. Hardware run **[approval]**; thermometer comparison and clock without Wi-Fi **[owner, hardware]**
 
 ## Plan 4: Setup from a phone
