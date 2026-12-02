@@ -61,7 +61,7 @@ station: i2c: sht3x=found at 0x44 ds3231=found
 station: indoor: 25.4 C, 62 %
 station: clock: ds3231 (system clock was off by 812 ms)
 station: wake: cause=timer local=2026-12-02 15:00:03
-station: wifi: connected in 850 ms
+station: wifi: connected in 850 ms, signal -61 dBm
 station: weather: fetched 707 bytes
 hichi_epd: full refresh: BUSY released after 13944 ms
 station: display: refreshed in 15200 ms
@@ -78,6 +78,7 @@ With owner approval the test and normal builds were flashed app-only at 0x10000 
 - DS3231: found, 100 reads with 0 errors and the time advancing. A first module with the stop flag set was set from the internet (`clock: ds3231 set`) and its time read back. It kept the time while USB was unplugged (the boot at 22:38) and over two flash resets: `clock: ds3231`, read before Wi-Fi.
 - Indoor: 31.9 °C, 67 % at 22:53 and 23:00, not compared with a thermometer.
 - Time: synced on four of five wakes that tried; off by 508, 69 and 1,177 ms against the internet on the last three. The failure and Plan 2's are not explained. Wi-Fi connected in 4,282, 1,945, 4,267, 4,261 and 4,276 ms.
+- Time sync, diagnostics build (2026-12-02, 23:22–23:34, 9 wakes after replugs): each of the three attempts asks another server (`pool.ntp.org`, `time.cloudflare.com`, `time.google.com`), Wi-Fi power saving is off while awake, and the log shows the signal and the attempt. All 7 wakes with Wi-Fi synced, six on the first attempt; at 23:26 the pool timed out with its name resolved and Cloudflare answered on the second. The cause of the earlier failures is not proven: both changes were made at once and the sample is small. Power saving off costs battery life (plan 5). Two wakes had no Wi-Fi (`ESP_FAIL`, `ESP_ERR_TIMEOUT`); the clock came from the DS3231 and the first of them refreshed the screen (the log ends before the second). Whether the owner had switched 2.4 GHz off is not recorded.
 - Panel: all five logged refreshes took 21,924–21,926 ms (Plan 2: 13,946 and 13,948 ms, and one of 21,923 ms). The cause is not known. The owner has not reported on the image of this run.
 - Schedule: at 23:00 it planned 06:00 and drew the evening screen. The 06:00 wake and the early-wake wait have not been observed.
 - The owner removed the DS3231's coin-cell charging part (*owner report*). Not confirmed: whether both pull-up pairs (4.7 kΩ on the DS3231, 10 kΩ on the sensor; *owner measured*) are fitted, and the SDA and SCL voltages.

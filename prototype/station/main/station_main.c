@@ -198,15 +198,15 @@ static void go_online(const station_i2c_t *bus, station_rtc_status_t rtc, bool s
         ESP_LOGW(TAG, "wifi: not configured (idf.py menuconfig -> Station settings)");
         return;
     }
-    int elapsed_ms = 0;
+    int elapsed_ms = 0, rssi = 0;
     esp_err_t err = wifi_link_up(CONFIG_STATION_WIFI_SSID, CONFIG_STATION_WIFI_PASSWORD,
-                                 WIFI_TIMEOUT_MS, &elapsed_ms);
+                                 WIFI_TIMEOUT_MS, &elapsed_ms, &rssi);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "wifi: failed (%s)", esp_err_to_name(err));
         wifi_link_down();
         return;
     }
-    ESP_LOGI(TAG, "wifi: connected in %d ms", elapsed_ms);
+    ESP_LOGI(TAG, "wifi: connected in %d ms, signal %d dBm", elapsed_ms, rssi);
     if (sync_now) {
         // How far the clock was off: the DS3231's drift since the last sync, or
         // the ESP32's own when there is no DS3231.
