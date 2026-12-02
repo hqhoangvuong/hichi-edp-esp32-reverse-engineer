@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "station_screen.h"
+#include "station_setup_screen.h"
 
 static const char *const MONTHS[12] = {
     "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
@@ -132,9 +133,21 @@ void station_fit_label(const hichi_font_t *font, const char *text, int max_width
     out[0] = '\0';
 }
 
-void station_clock_not_set_texts(const char **title, const char **line1, const char **line2)
+void station_clock_not_set_texts(bool configured, const char **title, const char **line1,
+                                 const char **line2)
 {
     *title = "Clock not set";
-    *line1 = "Waiting for Wi-Fi to get the time.";
-    *line2 = "Next try in 2 minutes.";
+    *line1 = configured ? "Waiting for Wi-Fi to get the time." : "Wi-Fi is not set up.";
+    *line2 = configured ? "Next try in 2 minutes." : "Hold the button for 3 seconds to set up.";
+}
+
+void station_setup_texts(const char **title, const char **join, const char **network,
+                         const char **password, const char **open, const char **note)
+{
+    *title = "Set up the station";
+    *join = "1. Join this Wi-Fi on your phone:";
+    *network = "Network";
+    *password = "Password";
+    *open = "2. Then open:";
+    *note = "This network closes after 10 minutes.";
 }

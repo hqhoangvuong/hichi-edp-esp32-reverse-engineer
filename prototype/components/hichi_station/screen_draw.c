@@ -155,13 +155,14 @@ void station_screen_draw(const station_screen_t *s, uint8_t frame[HICHI_GFX_FRAM
     draw_bar(&g, s);
 }
 
-void station_clock_not_set_draw(const station_power_t *power, uint8_t frame[HICHI_GFX_FRAME_BYTES])
+void station_clock_not_set_draw(bool configured, const station_power_t *power,
+                                uint8_t frame[HICHI_GFX_FRAME_BYTES])
 {
     hichi_gfx_t g;
     hichi_gfx_init(&g, frame);
     hichi_gfx_clear(&g, HICHI_WHITE);
     const char *title, *line1, *line2;
-    station_clock_not_set_texts(&title, &line1, &line2);
+    station_clock_not_set_texts(configured, &title, &line1, &line2);
     const int centre = HICHI_GFX_WIDTH / 2;
     hichi_gfx_text_aligned(&g, centre, 145, &hichi_font_sans_bold_20, title, HICHI_BLACK,
                            HICHI_ALIGN_CENTER);

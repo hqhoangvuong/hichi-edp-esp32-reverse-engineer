@@ -7,6 +7,7 @@
 #include "station_sample.h"
 #include "station_screen.h"
 #include "station_setup_page.h"
+#include "station_setup_screen.h"
 
 static uint8_t frame[HICHI_GFX_FRAME_BYTES];
 
@@ -81,10 +82,23 @@ int main(int argc, char **argv)
     failed |= render(dir, "station_four_rows.bin", &s);
 
     station_power_t power = {.external = true};
-    station_clock_not_set_draw(&power, frame);
+    station_clock_not_set_draw(true, &power, frame);
     char path[512];
     snprintf(path, sizeof(path), "%s/station_clock_not_set.bin", dir);
     FILE *out = fopen(path, "wb");
+    if (out == NULL || fwrite(frame, 1, sizeof(frame), out) != sizeof(frame)) {
+        perror(path);
+        failed = 1;
+    } else {
+        printf("wrote %s\n", path);
+    }
+    if (out != NULL) {
+        fclose(out);
+    }
+
+    station_setup_screen_draw("Hichi-k7m2", "x9tzw4hq8c", "http://192.168.4.1", &power, frame);
+    snprintf(path, sizeof(path), "%s/station_setup.bin", dir);
+    out = fopen(path, "wb");
     if (out == NULL || fwrite(frame, 1, sizeof(frame), out) != sizeof(frame)) {
         perror(path);
         failed = 1;

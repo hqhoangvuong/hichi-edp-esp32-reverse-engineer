@@ -304,7 +304,7 @@ void app_main(void)
     const station_power_t power = {.external = true};  // USB prototype (spec 7)
 
     if (!station_clock_valid(now)) {
-        station_clock_not_set_draw(&power, s_frame);
+        station_clock_not_set_draw(true, &power, s_frame);
         update_display(&indoor);
         ESP_LOGI(TAG, "sleep: clock not set, next try in %d s", CLOCK_RETRY_S);
         sleep_for(CLOCK_RETRY_S);
