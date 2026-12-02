@@ -1,6 +1,6 @@
 # Weather and Calendar Station: Roadmap
 
-Tracking checklist for the replacement firmware described in `docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md`. Tick a box when the task is done and committed. Plans 1–3 have detailed plans; Plans 4–5 are provisional task lists and get their own detailed plans when the previous plan is done.
+Tracking checklist for the replacement firmware described in `docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md`. Tick a box when the task is done and committed. Plans 1–4 have detailed plans; Plan 5 is a provisional task list and gets its own detailed plan when the previous plan is done.
 
 Marks: **[owner, hardware]** = a hardware job the owner does; **[approval]** = flashing needs the owner's yes for that run (app-only, AGENTS.md).
 
@@ -43,13 +43,15 @@ Detailed plan: `docs/superpowers/plans/2026-12-02-station-3-aht20-ds3231.md`
 
 ## Plan 4: Setup from a phone
 
-- [ ] 1. Saved settings with validation (Wi-Fi, city, hours, holidays, offset, up to 30 birthdays)
-- [ ] 2. Button: wake, short press refresh, long press (≥ 3 s) setup
-- [ ] 3. Setup screen on the e-paper (network, password, address)
-- [ ] 4. Access point and captive portal (random password, 10-minute limit)
-- [ ] 5. Setup page: Wi-Fi, city, hours, holidays, birthdays
-- [ ] 6. Save and restart; first boot opens setup
-- [ ] 7. Full setup from a phone **[approval]**
+Detailed plan: `docs/superpowers/plans/2026-12-02-station-4-phone-setup.md`
+
+- [x] 1. Saved settings with validation (Wi-Fi, city, hours, holidays, offset, up to 30 birthdays)
+- [x] 2. Button: wake, short press refresh, long press (≥ 3 s) setup
+- [x] 3. Setup screen on the e-paper (network, password, address)
+- [x] 4. Access point and captive portal (random password, 10-minute limit)
+- [x] 5. Setup page: Wi-Fi, city, hours, holidays, birthdays
+- [x] 6. Save and restart; first boot opens setup
+- [ ] 7. Full setup from a phone **[approval]** — ran in part 2026-12-03; the rest skipped by owner decision (see `prototype/station/README.md`)
 
 ## Plan 5: Battery
 

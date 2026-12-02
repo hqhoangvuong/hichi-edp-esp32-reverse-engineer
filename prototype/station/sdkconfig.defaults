@@ -12,5 +12,4 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE=n
 # TLS for the weather download runs on the main task.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
-# Wi-Fi settings and place: idf.py menuconfig -> "Station settings". They are
-# stored in the git-ignored sdkconfig, never here.
+# Wi-Fi settings and place are set from the phone and kept in NVS, never here.

@@ -6,6 +6,8 @@
 
 #include "station_sample.h"
 #include "station_screen.h"
+#include "station_setup_page.h"
+#include "station_setup_screen.h"
 
 static uint8_t frame[HICHI_GFX_FRAME_BYTES];
 
@@ -80,11 +82,48 @@ int main(int argc, char **argv)
     failed |= render(dir, "station_four_rows.bin", &s);
 
     station_power_t power = {.external = true};
-    station_clock_not_set_draw(&power, frame);
+    station_clock_not_set_draw(true, &power, frame);
     char path[512];
     snprintf(path, sizeof(path), "%s/station_clock_not_set.bin", dir);
     FILE *out = fopen(path, "wb");
     if (out == NULL || fwrite(frame, 1, sizeof(frame), out) != sizeof(frame)) {
+        perror(path);
+        failed = 1;
+    } else {
+        printf("wrote %s\n", path);
+    }
+    if (out != NULL) {
+        fclose(out);
+    }
+
+    station_setup_screen_draw("Hichi-k7m2", "x9tzw4hq8c", "http://192.168.4.1", &power, frame);
+    snprintf(path, sizeof(path), "%s/station_setup.bin", dir);
+    out = fopen(path, "wb");
+    if (out == NULL || fwrite(frame, 1, sizeof(frame), out) != sizeof(frame)) {
+        perror(path);
+        failed = 1;
+    } else {
+        printf("wrote %s\n", path);
+    }
+    if (out != NULL) {
+        fclose(out);
+    }
+
+    // The phone page with sample values, to look at in a browser.
+    static char page[STATION_PAGE_MAX];
+    station_settings_t settings;
+    station_settings_default(&settings);
+    snprintf(settings.ssid, sizeof(settings.ssid), "Home 2.4");
+    settings.birthday_count = 2;
+    settings.birthdays[0] = (station_birthday_t){"Mom", 12, 14, 0};
+    settings.birthdays[1] = (station_birthday_t){"An", 12, 28, 1990};
+    static station_setup_values_t values;
+    station_setup_values_from_settings(&settings, &values);
+    const size_t length = station_setup_page_render(&values, "Enter the password, or tick the box for no password.",
+                                                    page, sizeof(page));
+    snprintf(path, sizeof(path), "%s/setup_page.html", dir);
+    out = fopen(path, "wb");
+    if (length == 0 || out == NULL || fwrite(page, 1, length, out) != length) {
         perror(path);
         failed = 1;
     } else {

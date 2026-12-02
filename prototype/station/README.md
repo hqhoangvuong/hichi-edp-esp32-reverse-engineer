@@ -5,14 +5,14 @@ This ESP-IDF 6.1 app is the weather and calendar firmware (design: [`docs/superp
 1. It wakes on the hour during the active hours (default 06:00–23:00, Vietnam time, UTC+7).
 2. It reads the SHT3x (before Wi-Fi warms the board) and the DS3231, and sets its clock from the DS3231. If the sleep timer woke it a little early (up to 5 minutes), it waits for the hour with the radio off.
 3. It joins Wi-Fi (trying the last access point's channel first), gets the internet time once a day (and writes it to the DS3231), and downloads the forecast from Open-Meteo over HTTPS. Then it switches the radio off.
-4. It draws layout A with [`hichi_station`](../components/hichi_station): today's date, the month with Vietnamese holidays, the indoor temperature and humidity, and the weather. The weather is current conditions, or tomorrow's forecast on the last update of the evening, marked "Offline" when older than 2 hours. The panel is updated with `hichi_display_update()`, which gets the SHT3x temperature and defers outside 0–40 °C.
+4. It draws layout A with [`hichi_station`](../components/hichi_station): today's date, the month with Vietnamese holidays, the indoor temperature and humidity, and the weather. The weather is current conditions, or tomorrow's forecast on the last update of the evening, marked "Offline" when older than 2 hours. The panel is updated with `hichi_display_update()`, which gets the SHT3x's own reading (without the display offset) and defers outside 0–40 °C.
 5. It deep-sleeps until the next update. Nothing wakes between the last evening update and the first morning one.
 
 The forecast and the time of the last sync survive deep sleep in RTC memory. The DS3231 holds UTC and keeps the date through resets. If it is missing, its stop flag or a bad value says its time was lost, its last write failed, or it is behind the last internet sync, its date is never used: the ESP32's own clock carries on if it was still running, and internet time is asked for at once when the DS3231 needs repair. With neither, after a reset, the clock is unknown: the screen shows "Clock not set" instead of a guessed date and tries again every 2 minutes.
 
 A missing SHT3x hides the indoor block.
 
-Not yet: birthdays and the phone setup page (plan 4), the battery (plan 5). The battery icon shows external power.
+Not yet: the battery (plan 5). The battery icon shows external power.
 
 ## SHT3x and DS3231
 
@@ -25,16 +25,31 @@ The owner's sensor module is an SHT3x (*owner report*, 2026-12-02), not the AHT2
 
 Use 3.3 V, never 5 V, and one pair of pull-ups (2.0–4.7 kΩ). Keep SCL on GPIO21: the ROM and the bootloader print on that pin at every boot, which cannot form a START on SCL but could on SDA (*inference*). `STATION_BUS_SOAK_READS` checks on the hardware that the two modules do not disturb each other.
 
+## Phone setup
+
+It ran on the original unit on 2026-12-03 (see the run below); what the owner's phone showed is not recorded.
+
+Setup opens on the first boot without saved settings (once per reset), after holding the button for at least 3 seconds, and at every boot with `STATION_FORCE_SETUP`. A short press refreshes the screen at once. Do not hold the button while plugging in.
+
+1. The e-paper shows a network name, a random password and an address. The network is WPA2, on channel 6, for at most two phones, and closes after 10 minutes.
+2. Join it; the page opens by itself on most phones, otherwise open `http://192.168.4.1`. The page is plain HTML and asks for Wi-Fi, city or coordinates, place name, hours, temperature offset, holidays and birthdays (one per line, `14/12 Name` or `14/12/1960 Name`, up to 30).
+3. After "Saved. The station restarts." the station restarts with the new settings. A mistake shows the page again with everything that was typed, except the password, and the reason. The saved password is never shown; leave the field empty to keep it if the network name is the same.
+
+The page has no login: the random password on the e-paper is the gate. Setup that times out returns to the normal cycle. The button wakes the station from deep sleep (GPIO2, active low); a button held at sleep time is left out of the wake sources for that sleep.
+
 ## Settings
 
-Until the setup page exists, the settings come from `idf.py menuconfig` → **Station settings (until the setup page)**: Wi-Fi name and password, the place name shown on screen, latitude and longitude for the forecast (decimal degrees), the first and last update hour, the indoor temperature offset in tenths of a degree (`STATION_TEMP_OFFSET_C10`), and the number of I2C soak reads at boot (`STATION_BUS_SOAK_READS`, 0 for normal use). They are stored in `prototype/station/sdkconfig`, which git ignores; never copy them into `sdkconfig.defaults`. Neither the app nor the Wi-Fi library logs the Wi-Fi name, the password, the router's MAC address or the LAN address (the library's own INFO messages are switched off). The Wi-Fi driver's NVS use and the radio's calibration storage are off, so the stock firmware's NVS data is neither read nor written; the app writes only the display driver's `hichi_epd` record. The radio therefore calibrates fully on each wake.
+Wi-Fi, place, coordinates, active hours, holidays, birthdays and the indoor temperature offset are set from the phone and kept in NVS (namespace `station`, key `cfg`, one versioned record). The app image holds no network name or password. NVS is never erased; the stock firmware's keys are neither read nor written, and without a usable NVS the defaults apply and saving reports the error. Neither the app nor the Wi-Fi library logs the Wi-Fi name, the password, the router's MAC address or the LAN address. The Wi-Fi driver's own NVS use and the radio's calibration storage are off, so the radio calibrates fully on each wake.
+
+With no saved settings the station still shows the calendar when the DS3231 has the time; otherwise it says "Clock not set" and "Hold the button for 3 seconds to set up", and looks again after an hour.
+
+`idf.py menuconfig` -> **Station** has two development options: `STATION_FORCE_SETUP` (open setup at every boot) and `STATION_BUS_SOAK_READS` (I2C soak test at every wake, 0 for normal use).
 
 ## Build
 
 ```powershell
 . 'C:/Espressif/tools/Microsoft.v6.1.PowerShell_profile.ps1'
 Set-Location prototype/station
-idf.py menuconfig        # once: Station settings
 idf.py --no-ccache build
 ```
 
@@ -68,7 +83,17 @@ station: display: refreshed in 15200 ms
 station: sleep: next wake 16:00 (3520 s)
 ```
 
-`time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the DS3231 was off (without a DS3231, the ESP32's own clock), followed by `clock: ds3231 set` or `clock: ds3231 set failed`. After a reset it also appears, and reads `time: synced (clock was not set)` only when no clock was usable. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Without a usable module the first lines read `i2c: … missing` or `i2c: failed (…)`, `indoor: unavailable (…)`, and `clock: system (ds3231 …)` or `clock: unknown (ds3231 …)`. `ds3231 not believed` means it answers, but its last write failed or it is behind the last internet sync. `wake: early, waiting N s` is the wait for the hour. The soak test, when switched on, runs at every wake (about 110 s for 100 reads) and logs `soak: N reads, sht3x errors A, ds3231 errors D, ds3231 stopped S`; only a run with `stopped 0` says anything about the DS3231's data. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
+`settings: none`, `settings: using the defaults (…)`, `setup: access point up`, `setup: saved, restarting`, `setup: timeout`, `setup: failed (…)`, `wake: cause=button` and `settings: saved, N of M NVS entries free` belong to setup and settings. `time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the DS3231 was off (without a DS3231, the ESP32's own clock), followed by `clock: ds3231 set` or `clock: ds3231 set failed`. After a reset it also appears, and reads `time: synced (clock was not set)` only when no clock was usable. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Without a usable module the first lines read `i2c: … missing` or `i2c: failed (…)`, `indoor: unavailable (…)`, and `clock: system (ds3231 …)` or `clock: unknown (ds3231 …)`. `ds3231 not believed` means it answers, but its last write failed or it is behind the last internet sync. `wake: early, waiting N s` is the wait for the hour. The soak test, when switched on, runs at every wake (about 110 s for 100 reads) and logs `soak: N reads, sht3x errors A, ds3231 errors D, ds3231 stopped S`; only a run with `stopped 0` says anything about the DS3231's data. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
+
+## Plan 4 run on the original unit (2026-12-03)
+
+With owner approval the build was flashed app-only at 0x10000 on COM4 (same chip and stock partition table checked read-only first, image hash-verified). *Hardware test* unless marked. The rest of the plan's hardware run was **skipped by owner decision** and is not verified: a page opening by itself and the phone used, the error page after a mistake, what the calendar showed, the values filled in again on the second page, two phones, holding the button for exactly 3 s or 15 s, a wrong Wi-Fi password, settings across a power cut, and the 10-minute timeout.
+
+- First boot without settings: `settings: none`, the setup screen drawn, `setup: access point up` 27 s after the reset.
+- First save: `settings: saved, 456 of 630 NVS entries free`, restart, then Wi-Fi in 4,224 ms at -64 dBm with the password typed on the phone, time synced on the first attempt, 704 bytes of weather and a screen refresh. The settings came back from NVS after the software restart.
+- Button: a short press logged `wake: cause=button` and refreshed at once (Wi-Fi 1,953 ms); a hold was recognised as a long press and opened setup again. A second save (457 of 630 entries free) restarted into Wi-Fi at -69 dBm, synced and drew the screen. Saving twice did not use up NVS space.
+- Panel: the five logged refreshes took 21,926–21,932 ms, as in Plan 3.
+- Log privacy: no access-point name, MAC or IP-assignment line, and not the network's name (compared with the network the PC was on). The Wi-Fi password could not be compared, as it was not known to the check; no log statement in the code prints a setting. Log: private.
 
 ## Plan 3 run on the original unit (2026-12-02)
 

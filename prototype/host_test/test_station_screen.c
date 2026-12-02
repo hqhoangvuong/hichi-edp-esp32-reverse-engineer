@@ -348,21 +348,28 @@ static void test_six_row_labels_clear_number(void)
 static void test_clock_not_set_screen(void)
 {
     const char *title, *line1, *line2;
-    station_clock_not_set_texts(&title, &line1, &line2);
+    station_clock_not_set_texts(true, &title, &line1, &line2);
+    CHECK(strcmp(line1, "Waiting for Wi-Fi to get the time.") == 0);
     CHECK(strcmp(line2, "Next try in 2 minutes.") == 0);
+    station_clock_not_set_texts(false, &title, &line1, &line2);
+    CHECK(strcmp(title, "Clock not set") == 0);
+    CHECK(strcmp(line1, "Wi-Fi is not set up.") == 0);
+    CHECK(strcmp(line2, "Hold the button for 3 seconds to set up.") == 0);
     const station_power_t power = {.external = true};
-    station_clock_not_set_draw(&power, frame);
-    int black = 0;
-    for (int y = 120; y <= 150; ++y) {
-        for (int x = 0; x < HICHI_GFX_WIDTH; ++x) {
-            black += px(x, y) == HICHI_BLACK;
+    for (int configured = 0; configured <= 1; ++configured) {
+        station_clock_not_set_draw(configured != 0, &power, frame);
+        int black = 0;
+        for (int y = 120; y <= 150; ++y) {
+            for (int x = 0; x < HICHI_GFX_WIDTH; ++x) {
+                black += px(x, y) == HICHI_BLACK;
+            }
         }
+        CHECK(black > 0);
+        for (int y = 0; y < 100; ++y) {
+            CHECK(row_is(y, HICHI_WHITE));
+        }
+        CHECK(row_is(273, HICHI_BLACK));
     }
-    CHECK(black > 0);
-    for (int y = 0; y < 100; ++y) {
-        CHECK(row_is(y, HICHI_WHITE));
-    }
-    CHECK(row_is(273, HICHI_BLACK));
 }
 
 static bool strip_has_black(void)

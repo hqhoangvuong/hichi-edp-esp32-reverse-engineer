@@ -1,53 +1,10 @@
-menu "Station settings (until the setup page)"
+menu "Station"
 
-    config STATION_WIFI_SSID
-        string "Wi-Fi network name"
-        default ""
+    config STATION_FORCE_SETUP
+        bool "Always open the phone setup at boot"
+        default n
         help
-            2.4 GHz WPA2 network the station joins once per wake. Stored only in
-            the git-ignored sdkconfig; never logged (the Wi-Fi library's own INFO
-            messages, which would print it, are switched off).
-
-    config STATION_WIFI_PASSWORD
-        string "Wi-Fi password"
-        default ""
-        help
-            Stored only in the git-ignored sdkconfig; never logged.
-
-    config STATION_PLACE
-        string "Place name shown on the screen"
-        default "Hanoi"
-        help
-            At most 23 bytes of UTF-8 are shown (Vietnamese letters with marks
-            take 2-3 bytes each).
-
-    config STATION_LATITUDE
-        string "Latitude for the forecast (decimal degrees)"
-        default "21.0245"
-
-    config STATION_LONGITUDE
-        string "Longitude for the forecast (decimal degrees)"
-        default "105.8412"
-
-    config STATION_ACTIVE_START_HOUR
-        int "First update of the day (hour)"
-        range 0 23
-        default 6
-        help
-            Must be earlier than the last update hour; otherwise 06-23 is used.
-
-    config STATION_ACTIVE_END_HOUR
-        int "Last update of the day (hour)"
-        range 0 23
-        default 23
-
-    config STATION_TEMP_OFFSET_C10
-        int "Indoor temperature offset in tenths of a degree C"
-        range -100 100
-        default 0
-        help
-            Added to the SHT3x reading, for the screen and for the panel's
-            0-40 degree limit. -12 means 1.2 degrees lower.
+            For development: opens setup after every reset and wake.
 
     config STATION_BUS_SOAK_READS
         int "I2C soak test: reads of both modules at boot"

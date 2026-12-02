@@ -43,6 +43,11 @@ uint8_t station_sht3x_crc(const uint8_t *data, size_t len)
     return crc;
 }
 
+int16_t station_indoor_sensor_c10(const station_indoor_t *in, int16_t offset_c10)
+{
+    return (int16_t)(in->temp_c10 - offset_c10);
+}
+
 // Starts a measurement at either address; 0 when neither answers.
 static uint8_t trigger(const station_i2c_t *bus)
 {

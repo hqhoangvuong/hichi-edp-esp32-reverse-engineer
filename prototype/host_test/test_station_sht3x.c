@@ -63,6 +63,18 @@ static void test_offset(void)
     expect_reading(COLD, 40, 5, 81);
 }
 
+// The panel limit looks at what the sensor read, not at the corrected value.
+static void test_raw_for_the_panel(void)
+{
+    station_indoor_t in;
+    fake_i2c_t f = sht_with(WARM);
+    CHECK_EQ_INT(read_sht(&f, 100, &in), STATION_SHT3X_OK);
+    CHECK_EQ_INT(in.temp_c10, 354);
+    CHECK_EQ_INT(station_indoor_sensor_c10(&in, 100), 254);
+    CHECK_EQ_INT(read_sht(&f, -100, &in), STATION_SHT3X_OK);
+    CHECK_EQ_INT(station_indoor_sensor_c10(&in, -100), 254);
+}
+
 static void test_out_of_range(void)
 {
     static const uint8_t MINUS_45[6] = {0x00, 0x00, 0x81, 0x00, 0x00, 0x81};
@@ -154,6 +166,7 @@ int main(void)
     test_crc();
     test_decode();
     test_offset();
+    test_raw_for_the_panel();
     test_out_of_range();
     test_both_addresses();
     test_busy();
