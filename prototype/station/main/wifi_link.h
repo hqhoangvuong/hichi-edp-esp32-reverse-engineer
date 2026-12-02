@@ -10,7 +10,9 @@
 #include "esp_err.h"
 
 // Connects and waits for an IP address for at most timeout_ms in total.
-// elapsed_ms (may be NULL) receives the time taken.
-esp_err_t wifi_link_up(const char *ssid, const char *password, int timeout_ms, int *elapsed_ms);
+// elapsed_ms (may be NULL) receives the time taken, rssi (may be NULL) the signal
+// strength in dBm, 0 when unknown.
+esp_err_t wifi_link_up(const char *ssid, const char *password, int timeout_ms, int *elapsed_ms,
+                       int *rssi);
 // Disconnect, stop and deinit: the radio is off afterwards.
 void wifi_link_down(void);

@@ -76,6 +76,23 @@ static void test_next_wake_hours(void)
     expect_wake(L(2026, 12, 1, 23, 0), all_day, L(2026, 12, 2, 0, 0), true);
 }
 
+// A timer wake a little before the hour waits for it, so the screen shows the hour.
+static void test_early_wake_wait(void)
+{
+    static const station_hours_t all_day = {0, 23}, reversed = {23, 6};
+    CHECK_EQ_INT(station_early_wake_wait_s(L(2026, 12, 1, 14, 59) + 50, H), 10);
+    CHECK_EQ_INT(station_early_wake_wait_s(L(2026, 12, 1, 14, 55), H), 300);
+    CHECK_EQ_INT(station_early_wake_wait_s(L(2026, 12, 1, 14, 55) - 1, H), 0);
+    CHECK_EQ_INT(station_early_wake_wait_s(L(2026, 12, 1, 15, 0), H), 0);
+    CHECK_EQ_INT(station_early_wake_wait_s(L(2026, 12, 1, 15, 0) + 12, H), 0);
+    CHECK_EQ_INT(station_early_wake_wait_s(L(2026, 12, 1, 5, 58), H), 120);
+    CHECK_EQ_INT(station_early_wake_wait_s(L(2026, 12, 1, 22, 59) + 50, H), 10);
+    CHECK_EQ_INT(station_early_wake_wait_s(L(2026, 12, 1, 23, 59) + 50, H), 0);
+    CHECK_EQ_INT(station_early_wake_wait_s(L(2026, 12, 1, 23, 59) + 50, all_day), 10);
+    CHECK_EQ_INT(station_early_wake_wait_s(L(2026, 12, 1, 23, 59) + 50, reversed), 0);
+    CHECK_EQ_INT(station_early_wake_wait_s(L(2026, 12, 1, 14, 59) + 50, reversed), 10);
+}
+
 static void test_sync_due(void)
 {
     const int64_t synced = L(2026, 12, 1, 6, 0);
@@ -92,6 +109,7 @@ int main(void)
     test_next_wake();
     test_next_wake_guard();
     test_next_wake_hours();
+    test_early_wake_wait();
     test_sync_due();
     if (check_failures != 0) {
         fprintf(stderr, "test_station_schedule: %d check(s) failed\n", check_failures);

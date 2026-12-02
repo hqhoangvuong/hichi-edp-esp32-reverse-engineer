@@ -1,6 +1,7 @@
-// Station app, plan 2: one update per wake, then deep sleep until the next.
+// Station app: one update per wake, then deep sleep until the next.
 //
-// Wake -> Wi-Fi -> internet time (once a day) -> Open-Meteo -> radio off ->
+// Wake -> SHT3x and DS3231 -> Wi-Fi -> internet time (once a day, also written
+// to the DS3231) -> Open-Meteo -> radio off ->
 // draw (calendar, or "Clock not set" without a valid clock) -> panel update ->
 // deep sleep. The forecast and the last sync time survive deep sleep in RTC
 // memory. Settings: idf.py menuconfig -> "Station settings".
@@ -17,9 +18,13 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hichi_display.h"
+#include "station_bus.h"
+#include "station_clock.h"
+#include "station_ds3231.h"
 #include "station_forecast.h"
 #include "station_schedule.h"
 #include "station_screen.h"
+#include "station_sht3x.h"
 #include "time_sync.h"
 #include "weather_fetch.h"
 #include "wifi_link.h"
@@ -37,6 +42,7 @@ enum {
 
 static RTC_DATA_ATTR station_weather_cache_t s_cache;
 static RTC_DATA_ATTR int64_t s_last_sync_utc;
+static RTC_DATA_ATTR bool s_rtc_suspect;  // the last write to the DS3231 failed
 
 static uint8_t s_frame[HICHI_DISPLAY_FRAME_BYTES];
 static char s_body[BODY_SIZE];
@@ -78,25 +84,132 @@ static void fetch_weather(int64_t now)
     s_cache = (station_weather_cache_t){.valid = true, .fetched_utc = now, .forecast = forecast};
 }
 
+static void open_bus(station_i2c_t *bus)
+{
+    const esp_err_t err = station_bus_open(bus);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "i2c: failed (%s)", esp_err_to_name(err));
+        return;
+    }
+    const char *sht3x = "missing";
+    if (station_bus_probe(STATION_SHT3X_ADDRESS)) {
+        sht3x = "found at 0x44";
+    } else if (station_bus_probe(STATION_SHT3X_ADDRESS_ALT)) {
+        sht3x = "found at 0x45";
+    }
+    const bool ds3231 = station_bus_probe(STATION_DS3231_ADDRESS);
+    ESP_LOGI(TAG, "i2c: sht3x=%s ds3231=%s", sht3x, ds3231 ? "found" : "missing");
+}
+
+// Hardware test: do the two modules disturb each other on the shared bus?
+static void soak_bus(const station_i2c_t *bus)
+{
+    const int reads = CONFIG_STATION_BUS_SOAK_READS;
+    int sht3x_errors = 0, ds3231_errors = 0, ds3231_stopped = 0;
+    int64_t first_utc = 0, first_us = 0;
+    for (int i = 0; i < reads; ++i) {
+        station_indoor_t indoor;
+        int64_t utc = 0;
+        sht3x_errors += station_sht3x_read(bus, 0, &indoor) != STATION_SHT3X_OK;
+        const station_rtc_status_t rtc = station_ds3231_read(bus, &utc);
+        const int64_t now_us = esp_timer_get_time();
+        if (rtc == STATION_RTC_STOPPED) {
+            ++ds3231_stopped;  // proves an answer, but not its content
+        } else if (rtc != STATION_RTC_OK) {
+            ++ds3231_errors;
+        } else if (first_utc == 0) {
+            first_utc = utc;
+            first_us = now_us;
+        } else if (!station_clock_advance_ok(first_utc, utc, (now_us - first_us) / 1000000)) {
+            ++ds3231_errors;
+        }
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+    if (reads > 0) {
+        ESP_LOGI(TAG, "soak: %d reads, sht3x errors %d, ds3231 errors %d, ds3231 stopped %d", reads,
+                 sht3x_errors, ds3231_errors, ds3231_stopped);
+    }
+}
+
+static void read_indoor(const station_i2c_t *bus, station_indoor_t *indoor)
+{
+    const station_sht3x_status_t status =
+        station_sht3x_read(bus, CONFIG_STATION_TEMP_OFFSET_C10, indoor);
+    if (status == STATION_SHT3X_OK) {
+        const int magnitude = indoor->temp_c10 < 0 ? -indoor->temp_c10 : indoor->temp_c10;
+        ESP_LOGI(TAG, "indoor: %s%d.%d C, %u %%", indoor->temp_c10 < 0 ? "-" : "", magnitude / 10,
+                 magnitude % 10, indoor->humidity_pct);
+    } else {
+        ESP_LOGW(TAG, "indoor: unavailable (%s)", station_sht3x_status_text(status));
+    }
+}
+
+// Sets the system clock from the DS3231 when that can be believed (spec 5.3).
+static station_clock_t read_clock(const station_i2c_t *bus, station_rtc_status_t *rtc)
+{
+    int64_t rtc_utc = 0;
+    *rtc = station_ds3231_read(bus, &rtc_utc);
+    struct timeval before;
+    gettimeofday(&before, NULL);
+    const station_clock_t clock =
+        station_clock_decide(*rtc, rtc_utc, s_rtc_suspect, before.tv_sec, s_last_sync_utc);
+    const char *const why =
+        *rtc == STATION_RTC_OK ? "not believed" : station_rtc_status_text(*rtc);
+    switch (clock.source) {
+    case STATION_CLOCK_RTC: {
+        const struct timeval set = {.tv_sec = (time_t)clock.utc_s};
+        settimeofday(&set, NULL);
+        if (station_clock_valid(before.tv_sec)) {
+            const long long off_ms = (clock.utc_s - (int64_t)before.tv_sec) * 1000LL -
+                                     before.tv_usec / 1000;
+            ESP_LOGI(TAG, "clock: ds3231 (system clock was off by %lld ms)", off_ms);
+        } else {
+            ESP_LOGI(TAG, "clock: ds3231");
+        }
+        break;
+    }
+    case STATION_CLOCK_SYSTEM:
+        ESP_LOGW(TAG, "clock: system (ds3231 %s)", why);
+        break;
+    default:
+        ESP_LOGW(TAG, "clock: unknown (ds3231 %s)", why);
+        break;
+    }
+    return clock;
+}
+
+static void set_ds3231(const station_i2c_t *bus)
+{
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    const int64_t nearest = (int64_t)now.tv_sec + (now.tv_usec >= 500000 ? 1 : 0);
+    s_rtc_suspect = !station_ds3231_write(bus, nearest);
+    if (!s_rtc_suspect) {
+        ESP_LOGI(TAG, "clock: ds3231 set");
+    } else {
+        ESP_LOGW(TAG, "clock: ds3231 set failed");
+    }
+}
+
 // Wi-Fi, time and weather. The radio is off when this returns.
-static void go_online(void)
+static void go_online(const station_i2c_t *bus, station_rtc_status_t rtc, bool sync_now)
 {
     if (CONFIG_STATION_WIFI_SSID[0] == '\0') {
         ESP_LOGW(TAG, "wifi: not configured (idf.py menuconfig -> Station settings)");
         return;
     }
-    int elapsed_ms = 0;
+    int elapsed_ms = 0, rssi = 0;
     esp_err_t err = wifi_link_up(CONFIG_STATION_WIFI_SSID, CONFIG_STATION_WIFI_PASSWORD,
-                                 WIFI_TIMEOUT_MS, &elapsed_ms);
+                                 WIFI_TIMEOUT_MS, &elapsed_ms, &rssi);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "wifi: failed (%s)", esp_err_to_name(err));
         wifi_link_down();
         return;
     }
-    ESP_LOGI(TAG, "wifi: connected in %d ms", elapsed_ms);
-    if (station_time_sync_due(time(NULL), s_last_sync_utc)) {
-        // How far the clock had drifted since the last sync (timer drift is
-        // only visible here, since time() and the sleep timer share a clock).
+    ESP_LOGI(TAG, "wifi: connected in %d ms, signal %d dBm", elapsed_ms, rssi);
+    if (sync_now) {
+        // How far the clock was off: the DS3231's drift since the last sync, or
+        // the ESP32's own when there is no DS3231.
         struct timeval before, after;
         gettimeofday(&before, NULL);
         const bool was_valid = station_clock_valid(before.tv_sec);
@@ -114,6 +227,9 @@ static void go_online(void)
             } else {
                 ESP_LOGI(TAG, "time: synced (clock was not set)");
             }
+            if (rtc != STATION_RTC_ABSENT) {
+                set_ds3231(bus);
+            }
         } else {
             ESP_LOGW(TAG, "time: sync failed (%s)", esp_err_to_name(err));
         }
@@ -125,11 +241,16 @@ static void go_online(void)
     wifi_link_down();
 }
 
-static void update_display(void)
+static void update_display(const station_indoor_t *indoor)
 {
     hichi_display_outcome_t outcome = HICHI_DISPLAY_UNCHANGED;
     const int64_t start = esp_timer_get_time();
-    const esp_err_t err = hichi_display_update(s_frame, sizeof(s_frame), NULL, &outcome);
+    // The panel is rated 0..40 C; the driver defers outside that (spec 5.4).
+    const hichi_display_options_t options = {
+        .temperature_known = indoor->available,
+        .temperature_c = (float)indoor->temp_c10 / 10.0f,
+    };
+    const esp_err_t err = hichi_display_update(s_frame, sizeof(s_frame), &options, &outcome);
     const long long ms = (esp_timer_get_time() - start) / 1000;
     if (err == ESP_OK) {
         ESP_LOGI(TAG, "display: %s in %lld ms", outcome_text(outcome), ms);
@@ -151,6 +272,13 @@ void app_main(void)
 {
     // Give native USB time to reconnect so the log can be read.
     vTaskDelay(pdMS_TO_TICKS(3000));
+    station_i2c_t bus;
+    open_bus(&bus);
+    soak_bus(&bus);
+    station_indoor_t indoor;
+    read_indoor(&bus, &indoor);  // before Wi-Fi warms the board
+    station_rtc_status_t rtc;
+    const station_clock_t clock = read_clock(&bus, &rtc);
     const bool timer = (esp_sleep_get_wakeup_causes() & (1u << ESP_SLEEP_WAKEUP_TIMER)) != 0;
     int64_t now = time(NULL);
     if (station_clock_valid(now)) {
@@ -161,19 +289,27 @@ void app_main(void)
         ESP_LOGI(TAG, "wake: cause=%s, clock not set", timer ? "timer" : "reset");
     }
 
-    go_online();
+    const station_hours_t hours = {(uint8_t)CONFIG_STATION_ACTIVE_START_HOUR,
+                                   (uint8_t)CONFIG_STATION_ACTIVE_END_HOUR};
+    // The ESP32's sleep timer tends to be early; the screen should show the hour.
+    const int wait_s = timer && station_clock_valid(now) ? station_early_wake_wait_s(now, hours) : 0;
+    if (wait_s > 0) {
+        ESP_LOGI(TAG, "wake: early, waiting %d s", wait_s);
+        vTaskDelay(pdMS_TO_TICKS(wait_s * 1000));
+    }
+
+    go_online(&bus, rtc, clock.sync_now);
+    station_bus_close();
     now = time(NULL);
     const station_power_t power = {.external = true};  // USB prototype (spec 7)
 
     if (!station_clock_valid(now)) {
         station_clock_not_set_draw(&power, s_frame);
-        update_display();
+        update_display(&indoor);
         ESP_LOGI(TAG, "sleep: clock not set, next try in %d s", CLOCK_RETRY_S);
         sleep_for(CLOCK_RETRY_S);
     }
 
-    const station_hours_t hours = {(uint8_t)CONFIG_STATION_ACTIVE_START_HOUR,
-                                   (uint8_t)CONFIG_STATION_ACTIVE_END_HOUR};
     const station_next_t next = station_next_wake(now, hours);
     const station_local_t local = station_local_from_utc(now);
     station_screen_t screen;
@@ -182,13 +318,13 @@ void app_main(void)
     screen.hour = local.hour;
     screen.minute = local.minute;
     station_weather_build(&s_cache, now, next.last_of_day, CONFIG_STATION_PLACE, &screen.weather);
-    screen.indoor.available = false;  // AHT20: plan 3
+    screen.indoor = indoor;
     screen.power = power;
     screen.holiday_mask = STATION_HOLIDAYS_ALL;
     screen.birthdays = NULL;  // setup page: plan 4
     screen.birthday_count = 0;
     station_screen_draw(&screen, s_frame);
-    update_display();
+    update_display(&indoor);
 
     const station_local_t wake = station_local_from_utc(next.wake_utc);
     const int64_t seconds = next.wake_utc - (int64_t)time(NULL);

@@ -274,7 +274,8 @@ void station_weather_build(const station_weather_cache_t *cache, int64_t now_utc
     out->high_c = f->high_c[day];
     out->low_c = f->low_c[day];
     out->rain_pct = f->rain_pct[day];
-    out->stale = now_utc - cache->fetched_utc > STATION_STALE_AFTER_S;
+    const int64_t age_s = now_utc - cache->fetched_utc;
+    out->stale = age_s < 0 || age_s > STATION_STALE_AFTER_S;  // < 0: the clock went back
     const station_local_t fetched = station_local_from_utc(cache->fetched_utc);
     out->fetched_date = fetched.date;
     out->fetched_hour = fetched.hour;

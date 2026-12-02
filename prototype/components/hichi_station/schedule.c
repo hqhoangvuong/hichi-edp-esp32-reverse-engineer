@@ -26,11 +26,15 @@ bool station_clock_valid(int64_t utc_s)
     return utc_s >= STATION_CLOCK_VALID_FROM;
 }
 
+static station_hours_t usable_hours(station_hours_t hours)
+{
+    return hours.start_hour >= hours.end_hour || hours.end_hour > 23 ? (station_hours_t){6, 23}
+                                                                     : hours;
+}
+
 station_next_t station_next_wake(int64_t now_utc, station_hours_t hours)
 {
-    if (hours.start_hour >= hours.end_hour || hours.end_hour > 23) {
-        hours = (station_hours_t){6, 23};
-    }
+    hours = usable_hours(hours);
     const int64_t now_local = now_utc + STATION_UTC_OFFSET_S;
     int64_t wake = (floor_div(now_local + STATION_WAKE_GUARD_S, HOUR_S) + 1) * HOUR_S;
     const int64_t day_start = floor_div(wake, DAY_S) * DAY_S;
@@ -44,6 +48,18 @@ station_next_t station_next_wake(int64_t now_utc, station_hours_t hours)
         .wake_utc = wake - STATION_UTC_OFFSET_S,
         .last_of_day = floor_div(wake, DAY_S) != floor_div(now_local, DAY_S),
     };
+}
+
+int station_early_wake_wait_s(int64_t now_utc, station_hours_t hours)
+{
+    hours = usable_hours(hours);
+    const int64_t now_local = now_utc + STATION_UTC_OFFSET_S;
+    const int64_t next_hour = (floor_div(now_local, HOUR_S) + 1) * HOUR_S;
+    const int64_t hour = (next_hour - floor_div(next_hour, DAY_S) * DAY_S) / HOUR_S;
+    const int64_t wait = next_hour - now_local;
+    return wait <= STATION_WAKE_GUARD_S && hour >= hours.start_hour && hour <= hours.end_hour
+               ? (int)wait
+               : 0;
 }
 
 bool station_time_sync_due(int64_t now_utc, int64_t last_sync_utc)

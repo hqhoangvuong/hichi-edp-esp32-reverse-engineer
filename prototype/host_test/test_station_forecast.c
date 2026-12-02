@@ -206,6 +206,9 @@ static void test_build_stale(void)
     CHECK_EQ_INT(w.fetched_minute, 15);
     station_weather_build(&c, L(2026, 12, 2, 2, 15), false, "Hanoi", &w);
     CHECK(!w.stale);
+    // Fetched "in the future": the clock went back, so the age is unknown.
+    station_weather_build(&c, L(2026, 12, 2, 0, 14), false, "Hanoi", &w);
+    CHECK(w.stale);
 }
 
 static void test_build_evening(void)

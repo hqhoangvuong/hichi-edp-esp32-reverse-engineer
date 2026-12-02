@@ -2,6 +2,8 @@
 
 Date: 2026-12-01. Status: draft for owner review.
 
+**Amendment, 2026-12-02 (owner report):** the added sensor is an SHT3x (Sensirion), not an AHT20. Read "SHT3x" for "AHT20" below; addresses are 0x44 or 0x45 instead of 0x38.
+
 ## 1. Intent
 
 The owner wants new firmware for the Hichi (ESP32-C3 with a 4.2" 400 × 300 four-colour e-paper panel). It should turn the device into a battery-powered wall or desk calendar and weather station that is better than the stock firmware:

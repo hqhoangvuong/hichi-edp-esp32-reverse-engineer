@@ -1,6 +1,6 @@
 # Weather and Calendar Station: Roadmap
 
-Tracking checklist for the replacement firmware described in `docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md`. Tick a box when the task is done and committed. Plan 1 has a detailed plan; Plans 2–5 are provisional task lists and get their own detailed plans when the previous plan is done.
+Tracking checklist for the replacement firmware described in `docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md`. Tick a box when the task is done and committed. Plans 1–3 have detailed plans; Plans 4–5 are provisional task lists and get their own detailed plans when the previous plan is done.
 
 Marks: **[owner, hardware]** = a hardware job the owner does; **[approval]** = flashing needs the owner's yes for that run (app-only, AGENTS.md).
 
@@ -29,15 +29,17 @@ Detailed plan: `docs/superpowers/plans/2026-12-01-station-1-calendar-screen.md`
 - [x] 8. Hourly cycle: time, weather, draw, refresh, deep sleep
 - [ ] 9. One-day run on the Hichi **[approval]** — ran in part 2026-12-02; the rest skipped by owner decision (see `prototype/station/README.md`)
 
-## Plan 3: AHT20 and DS3231 (needs the button on GPIO2)
+## Plan 3: SHT3x and DS3231 (needs the button on GPIO2; designed for an AHT20)
 
-- [ ] 1. Module preparation and wiring to GPIO20/21 **[owner, hardware]**
-- [ ] 2. I2C bus check at boot
-- [ ] 3. DS3231 driver (UTC, stopped-clock detection)
-- [ ] 4. AHT20 driver (checksum, °C and %RH)
-- [ ] 5. DS3231 as the clock; internet time corrects it
-- [ ] 6. AHT20 indoor readings, offset, panel 0–40 °C gate, graceful absence
-- [ ] 7. Hardware run **[approval]**; thermometer comparison and clock without Wi-Fi **[owner, hardware]**
+Detailed plan: `docs/superpowers/plans/2026-12-02-station-3-aht20-ds3231.md`
+
+- [x] 1. Module preparation and wiring to GPIO20/21 **[owner, hardware]** (owner report, including the removed coin-cell charging part)
+- [x] 2. I2C bus check at boot
+- [x] 3. DS3231 driver (UTC, stopped-clock detection)
+- [x] 4. SHT3x driver (checksum, °C and %RH)
+- [x] 5. DS3231 as the clock; internet time corrects it
+- [x] 6. SHT3x indoor readings, offset, panel 0–40 °C gate, graceful absence
+- [ ] 7. Hardware run **[approval]**; thermometer comparison and clock without Wi-Fi **[owner, hardware]** — ran in part 2026-12-02; the rest skipped by owner decision (see `prototype/station/README.md`)
 
 ## Plan 4: Setup from a phone
 

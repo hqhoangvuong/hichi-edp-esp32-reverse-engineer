@@ -1,19 +1,33 @@
 # Station app
 
-This ESP-IDF 6.1 app is the weather and calendar firmware (design: [`docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md`](../../docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md), roadmap: [`docs/superpowers/plans/2026-12-01-station-roadmap.md`](../../docs/superpowers/plans/2026-12-01-station-roadmap.md)). Since plan 2 it runs on its own on USB power:
+This ESP-IDF 6.1 app is the weather and calendar firmware (design: [`docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md`](../../docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md), roadmap: [`docs/superpowers/plans/2026-12-01-station-roadmap.md`](../../docs/superpowers/plans/2026-12-01-station-roadmap.md)). It runs on its own on USB power:
 
 1. It wakes on the hour during the active hours (default 06:00–23:00, Vietnam time, UTC+7).
-2. It joins Wi-Fi (trying the last access point's channel first), gets the internet time once a day, and downloads the forecast from Open-Meteo over HTTPS. Then it switches the radio off.
-3. It draws layout A with [`hichi_station`](../components/hichi_station): today's date, the month with Vietnamese holidays, and the weather. The weather is current conditions, or tomorrow's forecast on the last update of the evening, marked "Offline" when older than 2 hours. The panel is updated with `hichi_display_update()`.
-4. It deep-sleeps until the next update. Nothing wakes between the last evening update and the first morning one.
+2. It reads the SHT3x (before Wi-Fi warms the board) and the DS3231, and sets its clock from the DS3231. If the sleep timer woke it a little early (up to 5 minutes), it waits for the hour with the radio off.
+3. It joins Wi-Fi (trying the last access point's channel first), gets the internet time once a day (and writes it to the DS3231), and downloads the forecast from Open-Meteo over HTTPS. Then it switches the radio off.
+4. It draws layout A with [`hichi_station`](../components/hichi_station): today's date, the month with Vietnamese holidays, the indoor temperature and humidity, and the weather. The weather is current conditions, or tomorrow's forecast on the last update of the evening, marked "Offline" when older than 2 hours. The panel is updated with `hichi_display_update()`, which gets the SHT3x temperature and defers outside 0–40 °C.
+5. It deep-sleeps until the next update. Nothing wakes between the last evening update and the first morning one.
 
-The forecast and the time of the last sync survive deep sleep in RTC memory. After a reset with no internet the clock is unknown: the screen shows "Clock not set" instead of a guessed date and tries again every 2 minutes.
+The forecast and the time of the last sync survive deep sleep in RTC memory. The DS3231 holds UTC and keeps the date through resets. If it is missing, its stop flag or a bad value says its time was lost, its last write failed, or it is behind the last internet sync, its date is never used: the ESP32's own clock carries on if it was still running, and internet time is asked for at once when the DS3231 needs repair. With neither, after a reset, the clock is unknown: the screen shows "Clock not set" instead of a guessed date and tries again every 2 minutes.
 
-Not yet: indoor temperature and the DS3231 clock (plan 3), birthdays and the phone setup page (plan 4), the battery (plan 5). The battery icon shows external power.
+A missing SHT3x hides the indoor block.
+
+Not yet: birthdays and the phone setup page (plan 4), the battery (plan 5). The battery icon shows external power.
+
+## SHT3x and DS3231
+
+The owner's sensor module is an SHT3x (*owner report*, 2026-12-02), not the AHT20 of the design.
+
+| Module | VCC | GND | SDA | SCL | Address |
+|---|---|---|---|---|---|
+| SHT3x | 3.3 V | GND | GPIO20 | GPIO21 | 0x44 (or 0x45) |
+| DS3231 | 3.3 V | GND | GPIO20 | GPIO21 | 0x68 |
+
+Use 3.3 V, never 5 V, and one pair of pull-ups (2.0–4.7 kΩ). Keep SCL on GPIO21: the ROM and the bootloader print on that pin at every boot, which cannot form a START on SCL but could on SDA (*inference*). `STATION_BUS_SOAK_READS` checks on the hardware that the two modules do not disturb each other.
 
 ## Settings
 
-Until the setup page exists, the settings come from `idf.py menuconfig` → **Station settings (until the setup page)**: Wi-Fi name and password, the place name shown on screen, latitude and longitude for the forecast (decimal degrees), and the first and last update hour. They are stored in `prototype/station/sdkconfig`, which git ignores; never copy them into `sdkconfig.defaults`. Neither the app nor the Wi-Fi library logs the Wi-Fi name, the password, the router's MAC address or the LAN address (the library's own INFO messages are switched off). The Wi-Fi driver's NVS use and the radio's calibration storage are off, so the stock firmware's NVS data is neither read nor written; the app writes only the display driver's `hichi_epd` record. The radio therefore calibrates fully on each wake.
+Until the setup page exists, the settings come from `idf.py menuconfig` → **Station settings (until the setup page)**: Wi-Fi name and password, the place name shown on screen, latitude and longitude for the forecast (decimal degrees), the first and last update hour, the indoor temperature offset in tenths of a degree (`STATION_TEMP_OFFSET_C10`), and the number of I2C soak reads at boot (`STATION_BUS_SOAK_READS`, 0 for normal use). They are stored in `prototype/station/sdkconfig`, which git ignores; never copy them into `sdkconfig.defaults`. Neither the app nor the Wi-Fi library logs the Wi-Fi name, the password, the router's MAC address or the LAN address (the library's own INFO messages are switched off). The Wi-Fi driver's NVS use and the radio's calibration storage are off, so the stock firmware's NVS data is neither read nor written; the app writes only the display driver's `hichi_epd` record. The radio therefore calibrates fully on each wake.
 
 ## Build
 
@@ -24,7 +38,7 @@ idf.py menuconfig        # once: Station settings
 idf.py --no-ccache build
 ```
 
-`partitions.csv` copies the Hichi's own partition table so the build checks the image against the real 0x1E0000 `app0` slot; with Wi-Fi and TLS the app is about 1.15 MB, more than the 1 MB the default table would allow. The table is only used for the build: flashing stays app-only.
+`partitions.csv` copies the Hichi's own partition table so the build checks the image against the real 0x1E0000 `app0` slot; with Wi-Fi and TLS the app is about 1.17 MB, more than the 1 MB the default table would allow. The table is only used for the build: flashing stays app-only.
 
 The host renders the same screens: `make -C prototype/host_test demo` writes `build/station_*.bin` for [`tools/epd-preview.html`](../../tools/epd-preview.html), including `station_clock_not_set.bin`.
 
@@ -43,15 +57,32 @@ Native USB disappears while the chip sleeps, so a log reader has to reopen COM4 
 One wake looks like this (values vary):
 
 ```
+station: i2c: sht3x=found at 0x44 ds3231=found
+station: indoor: 25.4 C, 62 %
+station: clock: ds3231 (system clock was off by 812 ms)
 station: wake: cause=timer local=2026-12-02 15:00:03
-station: wifi: connected in 850 ms
+station: wifi: connected in 850 ms, signal -61 dBm
 station: weather: fetched 707 bytes
 hichi_epd: full refresh: BUSY released after 13944 ms
 station: display: refreshed in 15200 ms
 station: sleep: next wake 16:00 (3520 s)
 ```
 
-`time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the sleep timer drifted since the previous day; after a reset it reads `time: synced (clock was not set)`. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
+`time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the DS3231 was off (without a DS3231, the ESP32's own clock), followed by `clock: ds3231 set` or `clock: ds3231 set failed`. After a reset it also appears, and reads `time: synced (clock was not set)` only when no clock was usable. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Without a usable module the first lines read `i2c: … missing` or `i2c: failed (…)`, `indoor: unavailable (…)`, and `clock: system (ds3231 …)` or `clock: unknown (ds3231 …)`. `ds3231 not believed` means it answers, but its last write failed or it is behind the last internet sync. `wake: early, waiting N s` is the wait for the hour. The soak test, when switched on, runs at every wake (about 110 s for 100 reads) and logs `soak: N reads, sht3x errors A, ds3231 errors D, ds3231 stopped S`; only a run with `stopped 0` says anything about the DS3231's data. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
+
+## Plan 3 run on the original unit (2026-12-02)
+
+With owner approval the test and normal builds were flashed app-only at 0x10000 on COM4 (same chip and stock partition table checked read-only first, images hash-verified). *Hardware test* unless marked. The other steps of the plan's hardware run (thermometer comparison, clock without Wi-Fi, unplugging a module, daily drift, two logged hourly wakes) were **skipped by owner decision** and are not verified. The logs stay private.
+
+- Sensor: the module is an SHT3x, not the AHT20 of the design (*owner report*). The AHT20 driver had got no answer at 0x38 on any boot of the first test build. The SHT3x driver found it at 0x44; a soak of 100 reads had 0 errors.
+- DS3231: found, 100 reads with 0 errors and the time advancing. A first module with the stop flag set was set from the internet (`clock: ds3231 set`) and its time read back. It kept the time while USB was unplugged (the boot at 22:38) and over two flash resets: `clock: ds3231`, read before Wi-Fi.
+- Indoor: 31.9–32.3 °C, 66–67 % (22:53–23:34), not compared with a thermometer; the owner's local forecast showed 34 °C and there was no heating or cooling (*owner report*).
+- Time: synced on four of five wakes that tried; off by 508, 69 and 1,177 ms against the internet on the last three. The failure and Plan 2's are not explained. Wi-Fi connected in 4,282, 1,945, 4,267, 4,261 and 4,276 ms.
+- Time sync, diagnostics build (2026-12-02, 23:22–23:34, 9 wakes after replugs): each of the three attempts asks another server (`pool.ntp.org`, `time.cloudflare.com`, `time.google.com`), Wi-Fi power saving is off while awake, and the log shows the signal and the attempt. All 7 wakes with Wi-Fi synced, six on the first attempt; at 23:26 the pool timed out with its name resolved and Cloudflare answered on the second. The cause of the earlier failures is not proven: both changes were made at once and the sample is small. Power saving off costs battery life (plan 5). Two wakes had no Wi-Fi (`ESP_FAIL`, `ESP_ERR_TIMEOUT`); the clock came from the DS3231 and the first of them refreshed the screen (the log ends before the second). The owner had not switched 2.4 GHz off (*owner report*), so these were real Wi-Fi failures, after the signal had fallen from −62 to about −70 dBm; the cause is not known.
+- Panel: all five logged refreshes took 21,924–21,926 ms (Plan 2: 13,946 and 13,948 ms, and one of 21,923 ms). The cause is not known. The owner has not reported on the image of this run.
+- Schedule: at 23:00 it planned 06:00 and drew the evening screen. The 06:00 wake and the early-wake wait have not been observed.
+- The owner removed the DS3231's coin-cell charging part (*owner report*). Not confirmed: whether both pull-up pairs (4.7 kΩ on the DS3231, 10 kΩ on the sensor; *owner measured*) are fitted, and the SDA and SCL voltages.
+- Log privacy: no Wi-Fi name, password or MAC address in the logs.
 
 ## Plan 2 run on the original unit (2026-12-02)
 

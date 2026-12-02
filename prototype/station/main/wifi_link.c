@@ -69,6 +69,12 @@ static esp_err_t prepare(void)
         if (err == ESP_OK) {
             err = esp_wifi_start();
         }
+        if (err == ESP_OK) {
+            // The default (modem sleep) lets the access point hold packets for us;
+            // a single lost UDP reply fails a time sync. The radio is off anyway
+            // between wakes.
+            err = esp_wifi_set_ps(WIFI_PS_NONE);
+        }
         if (err != ESP_OK) {
             return err;
         }
@@ -110,8 +116,12 @@ static esp_err_t attempt(const char *ssid, const char *password, bool fast, int 
     return bits & FAILED_BIT ? ESP_FAIL : ESP_ERR_TIMEOUT;
 }
 
-esp_err_t wifi_link_up(const char *ssid, const char *password, int timeout_ms, int *elapsed_ms)
+esp_err_t wifi_link_up(const char *ssid, const char *password, int timeout_ms, int *elapsed_ms,
+                       int *rssi)
 {
+    if (rssi != NULL) {
+        *rssi = 0;
+    }
     const int64_t start = esp_timer_get_time();
     if (ssid == NULL || ssid[0] == '\0') {
         return ESP_ERR_INVALID_ARG;
@@ -132,6 +142,9 @@ esp_err_t wifi_link_up(const char *ssid, const char *password, int timeout_ms, i
         if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
             memcpy(s_last_bssid, ap.bssid, sizeof(s_last_bssid));
             s_last_channel = ap.primary;
+            if (rssi != NULL) {
+                *rssi = ap.rssi;
+            }
         }
     } else {
         s_last_channel = 0;  // scan next time
