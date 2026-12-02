@@ -19,11 +19,16 @@ typedef struct {
     size_t len;
     char *error;
     size_t error_size;
+    bool failed;
 } form_t;
 
-static bool fail(const form_t *f, const char *message)
+// Keeps the first message.
+static bool fail(form_t *f, const char *message)
 {
-    snprintf(f->error, f->error_size, "%s", message);
+    if (!f->failed) {
+        snprintf(f->error, f->error_size, "%s", message);
+        f->failed = true;
+    }
     return false;
 }
 
@@ -99,7 +104,7 @@ static int parse_number(const char *text, size_t len, size_t max_digits)
     return value;
 }
 
-static bool parse_hours(const form_t *f, station_settings_t *s)
+static bool parse_hours(form_t *f, station_settings_t *s)
 {
     char start[8], end[8];
     if (find(f, "start", start, sizeof(start)) != VALUE_OK ||
@@ -116,7 +121,7 @@ static bool parse_hours(const form_t *f, station_settings_t *s)
 }
 
 // Degrees with at most one decimal, e.g. "-1.2".
-static bool parse_offset(const form_t *f, station_settings_t *s)
+static bool parse_offset(form_t *f, station_settings_t *s)
 {
     char text[16];
     const value_t v = find(f, "offset", text, sizeof(text));
@@ -144,7 +149,7 @@ static bool parse_offset(const form_t *f, station_settings_t *s)
     return true;
 }
 
-static bool parse_place(const form_t *f, station_settings_t *s)
+static bool parse_place(form_t *f, station_settings_t *s)
 {
     char city[16], place[sizeof(s->place)];
     if (find(f, "city", city, sizeof(city)) != VALUE_OK) {
@@ -178,7 +183,7 @@ static bool parse_place(const form_t *f, station_settings_t *s)
     return true;
 }
 
-static bool parse_wifi(const form_t *f, station_settings_t *s)
+static bool parse_wifi(form_t *f, station_settings_t *s)
 {
     char ssid[sizeof(s->ssid)], password[sizeof(s->password)], open[4];
     const value_t name = find(f, "ssid", ssid, sizeof(ssid));
@@ -188,6 +193,8 @@ static bool parse_wifi(const form_t *f, station_settings_t *s)
     if (name == VALUE_MISSING || ssid[0] == '\0') {
         return fail(f, "Enter the network name.");
     }
+    const bool same_name = strcmp(s->ssid, ssid) == 0;
+    snprintf(s->ssid, sizeof(s->ssid), "%s", ssid);
     const value_t secret = find(f, "password", password, sizeof(password));
     if (secret == VALUE_BAD) {
         return fail(f, "Password: 8 to 63 characters.");
@@ -198,10 +205,9 @@ static bool parse_wifi(const form_t *f, station_settings_t *s)
         s->password[0] = '\0';
     } else if (!empty) {
         snprintf(s->password, sizeof(s->password), "%s", password);
-    } else if (strcmp(s->ssid, ssid) != 0) {
+    } else if (!same_name) {
         return fail(f, "Enter the password, or tick the box for no password.");
     }
-    snprintf(s->ssid, sizeof(s->ssid), "%s", ssid);
     return true;
 }
 
@@ -250,7 +256,7 @@ static bool parse_birthday(const char *line, size_t len, station_birthday_t *b)
     return true;
 }
 
-static bool parse_birthdays(const form_t *f, station_settings_t *s)
+static bool parse_birthdays(form_t *f, station_settings_t *s)
 {
     char text[BIRTHDAYS_TEXT_MAX];
     const value_t v = find(f, "birthdays", text, sizeof(text));
@@ -281,10 +287,11 @@ static bool parse_birthdays(const form_t *f, station_settings_t *s)
                 return fail(f, "Birthdays: at most 30.");
             }
             if (!parse_birthday(p + start, len - start, &s->birthdays[s->birthday_count])) {
-                snprintf(f->error, f->error_size,
+                char message[96];
+                snprintf(message, sizeof(message),
                          "Birthdays, line %d: use 14/12 Name or 14/12/1960 Name (15 bytes).",
                          line_number);
-                return false;
+                return fail(f, message);
             }
             ++s->birthday_count;
         }
@@ -306,18 +313,28 @@ static void parse_holidays(const form_t *f, station_settings_t *s)
 }
 
 bool station_setup_form_apply(const char *body, size_t len, const station_settings_t *current,
-                              station_settings_t *out, char *error, size_t error_size)
+                              station_settings_t *out, station_settings_t *draft, char *error,
+                              size_t error_size)
 {
-    const form_t f = {body, len, error, error_size};
+    form_t f = {body, len, error, error_size, false};
     station_settings_t s = *current;
-    if (!parse_wifi(&f, &s) || !parse_place(&f, &s) || !parse_hours(&f, &s) ||
-        !parse_offset(&f, &s) || !parse_birthdays(&f, &s)) {
-        return false;
-    }
+    parse_wifi(&f, &s);
+    parse_place(&f, &s);
+    parse_hours(&f, &s);
+    parse_offset(&f, &s);
+    parse_birthdays(&f, &s);
     parse_holidays(&f, &s);
-    const char *const message = station_settings_check(&s);
-    if (message != NULL) {
-        return fail(&f, message);
+    if (!f.failed) {
+        const char *const message = station_settings_check(&s);
+        if (message != NULL) {
+            fail(&f, message);
+        }
+    }
+    if (f.failed) {
+        if (draft != NULL) {
+            *draft = s;
+        }
+        return false;
     }
     *out = s;
     return true;

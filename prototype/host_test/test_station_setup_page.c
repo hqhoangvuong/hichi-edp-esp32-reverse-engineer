@@ -143,7 +143,7 @@ static void expect_round_trip(const station_settings_t *s)
     post_page(render(s, NULL), body, sizeof(body));
     station_settings_t back;
     char error[96] = "";
-    const bool ok = station_setup_form_apply(body, strlen(body), s, &back, error, sizeof(error));
+    const bool ok = station_setup_form_apply(body, strlen(body), s, &back, NULL, error, sizeof(error));
     if (!ok) {
         fprintf(stderr, "form refused its own page: %s\n", error);
     }
