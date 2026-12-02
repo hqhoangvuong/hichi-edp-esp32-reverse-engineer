@@ -23,7 +23,7 @@ GFX_LIB := $(GFX_CORE) $(DEMO)/demo_screen.c
 STATION_LIB := $(wildcard $(STATION)/*.c) $(wildcard $(STATION_APP)/station_sample.c) $(GFX_CORE)
 STATION_TESTS := test_station_date test_station_events test_station_icons test_station_screen \
                  test_station_schedule test_station_forecast test_station_ds3231 \
-                 test_station_sht3x test_station_clock
+                 test_station_sht3x test_station_clock test_station_settings
 HEADERS := $(wildcard *.h $(DISPLAY)/include/*.h $(DISPLAY)/*.h $(GFX)/include/*.h \
                       $(GFX)/fonts/*.h $(DEMO)/*.h $(STATION)/include/*.h $(STATION)/*.h \
                       $(STATION_APP)/*.h)
