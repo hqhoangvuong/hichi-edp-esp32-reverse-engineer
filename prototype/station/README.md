@@ -12,7 +12,7 @@ The forecast and the time of the last sync survive deep sleep in RTC memory. The
 
 A missing SHT3x hides the indoor block.
 
-Not yet: birthdays and the phone setup page (plan 4), the battery (plan 5). The battery icon shows external power.
+Not yet: the battery (plan 5). The battery icon shows external power.
 
 ## SHT3x and DS3231
 
@@ -24,6 +24,16 @@ The owner's sensor module is an SHT3x (*owner report*, 2026-12-02), not the AHT2
 | DS3231 | 3.3 V | GND | GPIO20 | GPIO21 | 0x68 |
 
 Use 3.3 V, never 5 V, and one pair of pull-ups (2.0–4.7 kΩ). Keep SCL on GPIO21: the ROM and the bootloader print on that pin at every boot, which cannot form a START on SCL but could on SDA (*inference*). `STATION_BUS_SOAK_READS` checks on the hardware that the two modules do not disturb each other.
+
+## Phone setup
+
+Setup opens on the first boot without saved settings (once per reset), after holding the button for at least 3 seconds, and at every boot with `STATION_FORCE_SETUP`. A short press refreshes the screen at once. Do not hold the button while plugging in.
+
+1. The e-paper shows a network name, a random password and an address. The network is WPA2, on channel 6, for at most two phones, and closes after 10 minutes.
+2. Join it; the page opens by itself on most phones, otherwise open `http://192.168.4.1`. The page is plain HTML and asks for Wi-Fi, city or coordinates, place name, hours, temperature offset, holidays and birthdays (one per line, `14/12 Name` or `14/12/1960 Name`, up to 30).
+3. After "Saved. The station restarts." the station restarts with the new settings. A mistake shows the page again with what was typed (the password has to be typed again) and the reason. The saved password is never shown; leave the field empty to keep it if the network name is the same.
+
+The page has no login: the random password on the e-paper is the gate. Setup that times out returns to the normal cycle. The button wakes the station from deep sleep (GPIO2, active low); a button held at sleep time is left out of the wake sources for that sleep.
 
 ## Settings
 
@@ -71,7 +81,7 @@ station: display: refreshed in 15200 ms
 station: sleep: next wake 16:00 (3520 s)
 ```
 
-`time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the DS3231 was off (without a DS3231, the ESP32's own clock), followed by `clock: ds3231 set` or `clock: ds3231 set failed`. After a reset it also appears, and reads `time: synced (clock was not set)` only when no clock was usable. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Without a usable module the first lines read `i2c: … missing` or `i2c: failed (…)`, `indoor: unavailable (…)`, and `clock: system (ds3231 …)` or `clock: unknown (ds3231 …)`. `ds3231 not believed` means it answers, but its last write failed or it is behind the last internet sync. `wake: early, waiting N s` is the wait for the hour. The soak test, when switched on, runs at every wake (about 110 s for 100 reads) and logs `soak: N reads, sht3x errors A, ds3231 errors D, ds3231 stopped S`; only a run with `stopped 0` says anything about the DS3231's data. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
+`settings: none`, `settings: using the defaults (…)`, `setup: access point up`, `setup: saved, restarting`, `setup: timeout`, `setup: failed (…)`, `wake: cause=button` and `settings: saved, N of M NVS entries free` belong to setup and settings. `time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the DS3231 was off (without a DS3231, the ESP32's own clock), followed by `clock: ds3231 set` or `clock: ds3231 set failed`. After a reset it also appears, and reads `time: synced (clock was not set)` only when no clock was usable. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Without a usable module the first lines read `i2c: … missing` or `i2c: failed (…)`, `indoor: unavailable (…)`, and `clock: system (ds3231 …)` or `clock: unknown (ds3231 …)`. `ds3231 not believed` means it answers, but its last write failed or it is behind the last internet sync. `wake: early, waiting N s` is the wait for the hour. The soak test, when switched on, runs at every wake (about 110 s for 100 reads) and logs `soak: N reads, sht3x errors A, ds3231 errors D, ds3231 stopped S`; only a run with `stopped 0` says anything about the DS3231's data. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
 
 ## Plan 3 run on the original unit (2026-12-02)
 

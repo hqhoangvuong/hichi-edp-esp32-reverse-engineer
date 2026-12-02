@@ -11,9 +11,13 @@
 #include <sys/time.h>
 #include <time.h>
 
+#include "bootloader_random.h"
+#include "button_wake.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_sleep.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -24,8 +28,10 @@
 #include "station_forecast.h"
 #include "station_schedule.h"
 #include "settings_store.h"
+#include "setup_portal.h"
 #include "station_screen.h"
 #include "station_settings.h"
+#include "station_setup_screen.h"
 #include "station_sht3x.h"
 #include "time_sync.h"
 #include "weather_fetch.h"
@@ -39,6 +45,7 @@ enum {
     SNTP_ATTEMPT_MS = 8000,
     BODY_SIZE = 4096,
     CLOCK_RETRY_S = 2 * 60,  // keep in step with station_clock_not_set_texts()
+    SETUP_TIMEOUT_S = 10 * 60,
     UNCONFIGURED_RETRY_S = 3600,  // nothing can change until someone presses the button
     MIN_SLEEP_S = 60,
 };
@@ -46,9 +53,16 @@ enum {
 static RTC_DATA_ATTR station_weather_cache_t s_cache;
 static RTC_DATA_ATTR int64_t s_last_sync_utc;
 static RTC_DATA_ATTR bool s_rtc_suspect;  // the last write to the DS3231 failed
+static RTC_DATA_ATTR bool s_setup_offered;  // since the last reset
 
 static station_settings_t s_settings;
 static uint8_t s_frame[HICHI_DISPLAY_FRAME_BYTES];
+
+#ifdef CONFIG_STATION_FORCE_SETUP
+static const bool FORCE_SETUP = true;
+#else
+static const bool FORCE_SETUP = false;
+#endif
 static char s_body[BODY_SIZE];
 
 static const char *outcome_text(hichi_display_outcome_t outcome)
@@ -268,12 +282,44 @@ static void sleep_for(int64_t seconds)
     if (seconds < MIN_SLEEP_S) {
         seconds = MIN_SLEEP_S;
     }
+    button_wake_arm();
     esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
     esp_deep_sleep_start();
 }
 
+// Shows the access point's credentials and waits for the phone. Returns only
+// when nothing was saved.
+static void run_setup(const station_indoor_t *indoor)
+{
+    static const station_power_t power = {.external = true};  // USB prototype (spec 7)
+    uint8_t random[14];
+    char ssid[11], password[11];
+    // The radio is off, so the entropy source must be switched on first.
+    bootloader_random_enable();
+    esp_fill_random(random, sizeof(random));
+    bootloader_random_disable();
+    station_setup_credentials(random, ssid, password);
+    memset(random, 0, sizeof(random));
+    station_setup_screen_draw(ssid, password, "http://192.168.4.1", &power, s_frame);
+    update_display(indoor);
+    s_setup_offered = true;
+    const esp_err_t err = setup_portal_run(ssid, password, &s_settings, SETUP_TIMEOUT_S);
+    memset(password, 0, sizeof(password));
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "setup: saved, restarting");
+        vTaskDelay(pdMS_TO_TICKS(200));  // lets the log out
+        esp_restart();
+    }
+    if (err == ESP_ERR_TIMEOUT) {
+        ESP_LOGI(TAG, "setup: timeout");
+    } else {
+        ESP_LOGE(TAG, "setup: failed (%s)", esp_err_to_name(err));
+    }
+}
+
 void app_main(void)
 {
+    const station_button_t button = button_wake_check();
     // Give native USB time to reconnect so the log can be read.
     vTaskDelay(pdMS_TO_TICKS(3000));
     const esp_err_t settings = settings_store_load(&s_settings);
@@ -289,14 +335,22 @@ void app_main(void)
     read_indoor(&bus, &indoor);  // before Wi-Fi warms the board
     station_rtc_status_t rtc;
     const station_clock_t clock = read_clock(&bus, &rtc);
-    const bool timer = (esp_sleep_get_wakeup_causes() & (1u << ESP_SLEEP_WAKEUP_TIMER)) != 0;
+    const uint32_t causes = esp_sleep_get_wakeup_causes();
+    const bool timer = (causes & (1u << ESP_SLEEP_WAKEUP_TIMER)) != 0;
+    const char *const cause = button != STATION_BUTTON_NONE ? "button" : timer ? "timer" : "reset";
     int64_t now = time(NULL);
     if (station_clock_valid(now)) {
         const station_local_t t = station_local_from_utc(now);
-        ESP_LOGI(TAG, "wake: cause=%s local=%04d-%02u-%02u %02u:%02u:%02u", timer ? "timer" : "reset",
+        ESP_LOGI(TAG, "wake: cause=%s local=%04d-%02u-%02u %02u:%02u:%02u", cause,
                  t.date.year, t.date.month, t.date.day, t.hour, t.minute, t.second);
     } else {
-        ESP_LOGI(TAG, "wake: cause=%s, clock not set", timer ? "timer" : "reset");
+        ESP_LOGI(TAG, "wake: cause=%s, clock not set", cause);
+    }
+
+    const bool first_setup = !station_settings_configured(&s_settings) && !s_setup_offered;
+    if (first_setup || button == STATION_BUTTON_LONG || FORCE_SETUP) {
+        run_setup(&indoor);  // returns when nobody saved
+        now = time(NULL);
     }
 
     const station_hours_t hours = {s_settings.start_hour, s_settings.end_hour};
