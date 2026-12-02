@@ -15,6 +15,7 @@ enum {
     LAST_YEAR = 2060,   // end of the lunar holiday table
     DAY_S = 86400,
     READ_BACK_MAX_S = 2,
+    WRITE_ATTEMPTS = 3,
 };
 
 const char *station_rtc_status_text(station_rtc_status_t s)
@@ -78,6 +79,22 @@ station_rtc_status_t station_ds3231_read(const station_i2c_t *bus, int64_t *utc_
     return decode(r, utc_s) ? STATION_RTC_OK : STATION_RTC_INVALID;
 }
 
+static bool write_once(const station_i2c_t *bus, const uint8_t *time, size_t time_len,
+                       int64_t utc_s)
+{
+    static const uint8_t CONTROL[] = {REG_CONTROL, CONTROL_DEFAULT, 0x00};
+    if (!bus->write(bus->ctx, STATION_DS3231_ADDRESS, time, time_len) ||
+        !bus->write(bus->ctx, STATION_DS3231_ADDRESS, CONTROL, sizeof(CONTROL))) {
+        return false;
+    }
+    int64_t back = 0;
+    if (station_ds3231_read(bus, &back) != STATION_RTC_OK) {
+        return false;
+    }
+    const int64_t diff = back - utc_s;
+    return diff >= -READ_BACK_MAX_S && diff <= READ_BACK_MAX_S;
+}
+
 bool station_ds3231_write(const station_i2c_t *bus, int64_t utc_s)
 {
     if (utc_s < 0) {
@@ -98,15 +115,10 @@ bool station_ds3231_write(const station_i2c_t *bus, int64_t utc_s)
         to_bcd(d.month),
         to_bcd(d.year - 2000),
     };
-    const uint8_t control[] = {REG_CONTROL, CONTROL_DEFAULT, 0x00};
-    if (!bus->write(bus->ctx, STATION_DS3231_ADDRESS, time, sizeof(time)) ||
-        !bus->write(bus->ctx, STATION_DS3231_ADDRESS, control, sizeof(control))) {
-        return false;
+    for (int i = 0; i < WRITE_ATTEMPTS; ++i) {
+        if (write_once(bus, time, sizeof(time), utc_s)) {
+            return true;
+        }
     }
-    int64_t back = 0;
-    if (station_ds3231_read(bus, &back) != STATION_RTC_OK) {
-        return false;
-    }
-    const int64_t diff = back - utc_s;
-    return diff >= -READ_BACK_MAX_S && diff <= READ_BACK_MAX_S;
+    return false;
 }

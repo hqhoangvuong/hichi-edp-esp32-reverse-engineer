@@ -14,6 +14,7 @@ typedef struct {
     bool rtc_present, aht_present;
     uint8_t rtc[FAKE_RTC_REGISTERS];
     bool osf_sticks;            // status bit 7 cannot be cleared
+    int rtc_corrupt_writes;     // this many time writes are acknowledged but stored wrong
     uint8_t aht_status;         // returned by a 1-byte read
     bool aht_never_calibrates;  // the init command does not set bit 3
     uint8_t aht_frame[7];       // returned by a 7-byte read
@@ -41,6 +42,10 @@ static inline bool fake_i2c_write(void *ctx, uint8_t address, const uint8_t *dat
         const bool osf = (f->rtc[0x0f] & 0x80) != 0;
         for (size_t i = 1; i < len; ++i) {
             f->rtc[(data[0] + i - 1) % FAKE_RTC_REGISTERS] = data[i];
+        }
+        if (len == 8 && data[0] == 0 && f->rtc_corrupt_writes > 0) {
+            --f->rtc_corrupt_writes;
+            f->rtc[5] ^= 0x10;  // December becomes February
         }
         if (f->osf_sticks && osf) {
             f->rtc[0x0f] |= 0x80;

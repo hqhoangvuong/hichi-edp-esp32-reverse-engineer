@@ -144,6 +144,23 @@ static void test_write_rejected(void)
     CHECK_EQ_INT(f.writes, 0);
 }
 
+// The chip acknowledged, but the stored time is wrong.
+static void test_write_corrupted(void)
+{
+    fake_i2c_t once = rtc_with(POWER_UP, 0x88);
+    once.rtc_corrupt_writes = 1;
+    station_i2c_t bus = fake_i2c_bus(&once);
+    CHECK(station_ds3231_write(&bus, DEC_2_UTC));
+    int64_t utc;
+    CHECK_EQ_INT(read_rtc(&once, &utc), STATION_RTC_OK);
+    CHECK_EQ_INT(utc, DEC_2_UTC);
+
+    fake_i2c_t always = rtc_with(POWER_UP, 0x88);
+    always.rtc_corrupt_writes = 100;
+    bus = fake_i2c_bus(&always);
+    CHECK(!station_ds3231_write(&bus, DEC_2_UTC));
+}
+
 static void test_status_text(void)
 {
     CHECK(strcmp(station_rtc_status_text(STATION_RTC_OK), "ok") == 0);
@@ -161,6 +178,7 @@ int main(void)
     test_read_invalid();
     test_write();
     test_write_rejected();
+    test_write_corrupted();
     test_status_text();
     if (check_failures != 0) {
         fprintf(stderr, "test_station_ds3231: %d check(s) failed\n", check_failures);

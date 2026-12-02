@@ -38,6 +38,10 @@ bool station_clock_valid(int64_t utc_s);
 // [start_hour, end_hour]; otherwise start_hour on the next possible day.
 // Invalid hours fall back to 06..23.
 station_next_t station_next_wake(int64_t now_utc, station_hours_t hours);
+// Seconds to wait when now is at most STATION_WAKE_GUARD_S before a full local
+// hour in [start_hour, end_hour], so that an early timer wake draws that hour;
+// otherwise 0. Invalid hours fall back to 06..23.
+int station_early_wake_wait_s(int64_t now_utc, station_hours_t hours);
 // True when the clock is invalid, there was no sync yet (last_sync_utc == 0) or
 // the last sync was on an earlier local date.
 bool station_time_sync_due(int64_t now_utc, int64_t last_sync_utc);

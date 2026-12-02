@@ -25,10 +25,14 @@ typedef struct {
 } station_clock_t;
 
 // The DS3231 when it is OK, else the system clock when valid, else unknown.
+// An OK DS3231 counts as invalid when rtc_suspect (its last write failed) or
+// when it is more than 2 s before the last internet sync.
 // sync_now: unknown, or the DS3231 is stopped or invalid (so that it gets
 // repaired), or station_time_sync_due().
-station_clock_t station_clock_decide(station_rtc_status_t rtc, int64_t rtc_utc, int64_t system_utc,
-                                     int64_t last_sync_utc);
+station_clock_t station_clock_decide(station_rtc_status_t rtc, int64_t rtc_utc, bool rtc_suspect,
+                                     int64_t system_utc, int64_t last_sync_utc);
+// For the bus soak test: a time read elapsed_s after another is right within 2 s.
+bool station_clock_advance_ok(int64_t before_utc, int64_t after_utc, int64_t elapsed_s);
 
 #ifdef __cplusplus
 }

@@ -26,9 +26,10 @@ const char *station_rtc_status_text(station_rtc_status_t s);
 // *utc_s is written only for STATION_RTC_OK. Stopped wins over invalid.
 station_rtc_status_t station_ds3231_read(const station_i2c_t *bus, int64_t *utc_s);
 // Sets UTC, clears the stop flag, keeps the oscillator on from the coin cell,
-// turns the 32 kHz output off and reads back. False unless the read-back is OK
-// and within 2 s of utc_s, or when utc_s is outside 2026..2060 (then nothing
-// is written).
+// turns the 32 kHz output off and reads back, up to three times. False when
+// the read-back is never OK and within 2 s of utc_s: the DS3231 may then hold a
+// wrong time that reads as OK. Also false when utc_s is outside 2026..2060
+// (then nothing is written).
 bool station_ds3231_write(const station_i2c_t *bus, int64_t utc_s);
 
 #ifdef __cplusplus

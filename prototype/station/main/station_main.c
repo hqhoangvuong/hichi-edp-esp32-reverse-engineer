@@ -42,6 +42,7 @@ enum {
 
 static RTC_DATA_ATTR station_weather_cache_t s_cache;
 static RTC_DATA_ATTR int64_t s_last_sync_utc;
+static RTC_DATA_ATTR bool s_rtc_suspect;  // the last write to the DS3231 failed
 
 static uint8_t s_frame[HICHI_DISPLAY_FRAME_BYTES];
 static char s_body[BODY_SIZE];
@@ -100,19 +101,29 @@ static void open_bus(station_i2c_t *bus)
 static void soak_bus(const station_i2c_t *bus)
 {
     const int reads = CONFIG_STATION_BUS_SOAK_READS;
-    int aht20_errors = 0, ds3231_errors = 0;
+    int aht20_errors = 0, ds3231_errors = 0, ds3231_stopped = 0;
+    int64_t first_utc = 0, first_us = 0;
     for (int i = 0; i < reads; ++i) {
         station_indoor_t indoor;
         int64_t utc = 0;
         aht20_errors += station_aht20_read(bus, 0, &indoor) != STATION_AHT20_OK;
-        // A stopped clock answered correctly; only no answer or garbage counts.
         const station_rtc_status_t rtc = station_ds3231_read(bus, &utc);
-        ds3231_errors += rtc == STATION_RTC_ABSENT || rtc == STATION_RTC_INVALID;
+        const int64_t now_us = esp_timer_get_time();
+        if (rtc == STATION_RTC_STOPPED) {
+            ++ds3231_stopped;  // proves an answer, but not its content
+        } else if (rtc != STATION_RTC_OK) {
+            ++ds3231_errors;
+        } else if (first_utc == 0) {
+            first_utc = utc;
+            first_us = now_us;
+        } else if (!station_clock_advance_ok(first_utc, utc, (now_us - first_us) / 1000000)) {
+            ++ds3231_errors;
+        }
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
     if (reads > 0) {
-        ESP_LOGI(TAG, "soak: %d reads, aht20 errors %d, ds3231 errors %d", reads, aht20_errors,
-                 ds3231_errors);
+        ESP_LOGI(TAG, "soak: %d reads, aht20 errors %d, ds3231 errors %d, ds3231 stopped %d", reads,
+                 aht20_errors, ds3231_errors, ds3231_stopped);
     }
 }
 
@@ -136,7 +147,10 @@ static station_clock_t read_clock(const station_i2c_t *bus, station_rtc_status_t
     *rtc = station_ds3231_read(bus, &rtc_utc);
     struct timeval before;
     gettimeofday(&before, NULL);
-    const station_clock_t clock = station_clock_decide(*rtc, rtc_utc, before.tv_sec, s_last_sync_utc);
+    const station_clock_t clock =
+        station_clock_decide(*rtc, rtc_utc, s_rtc_suspect, before.tv_sec, s_last_sync_utc);
+    const char *const why =
+        *rtc == STATION_RTC_OK ? "not believed" : station_rtc_status_text(*rtc);
     switch (clock.source) {
     case STATION_CLOCK_RTC: {
         const struct timeval set = {.tv_sec = (time_t)clock.utc_s};
@@ -151,10 +165,10 @@ static station_clock_t read_clock(const station_i2c_t *bus, station_rtc_status_t
         break;
     }
     case STATION_CLOCK_SYSTEM:
-        ESP_LOGW(TAG, "clock: system (ds3231 %s)", station_rtc_status_text(*rtc));
+        ESP_LOGW(TAG, "clock: system (ds3231 %s)", why);
         break;
     default:
-        ESP_LOGW(TAG, "clock: unknown (ds3231 %s)", station_rtc_status_text(*rtc));
+        ESP_LOGW(TAG, "clock: unknown (ds3231 %s)", why);
         break;
     }
     return clock;
@@ -165,7 +179,8 @@ static void set_ds3231(const station_i2c_t *bus)
     struct timeval now;
     gettimeofday(&now, NULL);
     const int64_t nearest = (int64_t)now.tv_sec + (now.tv_usec >= 500000 ? 1 : 0);
-    if (station_ds3231_write(bus, nearest)) {
+    s_rtc_suspect = !station_ds3231_write(bus, nearest);
+    if (!s_rtc_suspect) {
         ESP_LOGI(TAG, "clock: ds3231 set");
     } else {
         ESP_LOGW(TAG, "clock: ds3231 set failed");
@@ -270,6 +285,15 @@ void app_main(void)
         ESP_LOGI(TAG, "wake: cause=%s, clock not set", timer ? "timer" : "reset");
     }
 
+    const station_hours_t hours = {(uint8_t)CONFIG_STATION_ACTIVE_START_HOUR,
+                                   (uint8_t)CONFIG_STATION_ACTIVE_END_HOUR};
+    // The ESP32's sleep timer tends to be early; the screen should show the hour.
+    const int wait_s = timer && station_clock_valid(now) ? station_early_wake_wait_s(now, hours) : 0;
+    if (wait_s > 0) {
+        ESP_LOGI(TAG, "wake: early, waiting %d s", wait_s);
+        vTaskDelay(pdMS_TO_TICKS(wait_s * 1000));
+    }
+
     go_online(&bus, rtc, clock.sync_now);
     station_bus_close();
     now = time(NULL);
@@ -282,8 +306,6 @@ void app_main(void)
         sleep_for(CLOCK_RETRY_S);
     }
 
-    const station_hours_t hours = {(uint8_t)CONFIG_STATION_ACTIVE_START_HOUR,
-                                   (uint8_t)CONFIG_STATION_ACTIVE_END_HOUR};
     const station_next_t next = station_next_wake(now, hours);
     const station_local_t local = station_local_from_utc(now);
     station_screen_t screen;
