@@ -10,7 +10,7 @@ This ESP-IDF 6.1 app is the weather and calendar firmware (design: [`docs/superp
 
 The forecast and the time of the last sync survive deep sleep in RTC memory. The DS3231 holds UTC and keeps the date through resets. If it is missing, its stop flag or a bad value says its time was lost, its last write failed, or it is behind the last internet sync, its date is never used: the ESP32's own clock carries on if it was still running, and internet time is asked for at once when the DS3231 needs repair. With neither, after a reset, the clock is unknown: the screen shows "Clock not set" instead of a guessed date and tries again every 2 minutes.
 
-A missing SHT3x hides the indoor block. The SHT3x driver has not run against the sensor yet; the DS3231 has (see the log in `evidence/private`, 2026-12-02, not published).
+A missing SHT3x hides the indoor block.
 
 Not yet: birthdays and the phone setup page (plan 4), the battery (plan 5). The battery icon shows external power.
 
@@ -68,7 +68,20 @@ station: display: refreshed in 15200 ms
 station: sleep: next wake 16:00 (3520 s)
 ```
 
-`time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the DS3231 was off (without a DS3231, the ESP32's own clock), followed by `clock: ds3231 set` or `clock: ds3231 set failed`; after a reset it reads `time: synced (clock was not set)`. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Without a usable module the first lines read `i2c: … missing` or `i2c: failed (…)`, `indoor: unavailable (…)`, and `clock: system (ds3231 …)` or `clock: unknown (ds3231 …)`. `ds3231 not believed` means it answers, but its last write failed or it is behind the last internet sync. `wake: early, waiting N s` is the wait for the hour. The soak test, when switched on, runs at every wake (about 110 s for 100 reads) and logs `soak: N reads, sht3x errors A, ds3231 errors D, ds3231 stopped S`; only a run with `stopped 0` says anything about the DS3231's data. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
+`time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the DS3231 was off (without a DS3231, the ESP32's own clock), followed by `clock: ds3231 set` or `clock: ds3231 set failed`. After a reset it also appears, and reads `time: synced (clock was not set)` only when no clock was usable. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Without a usable module the first lines read `i2c: … missing` or `i2c: failed (…)`, `indoor: unavailable (…)`, and `clock: system (ds3231 …)` or `clock: unknown (ds3231 …)`. `ds3231 not believed` means it answers, but its last write failed or it is behind the last internet sync. `wake: early, waiting N s` is the wait for the hour. The soak test, when switched on, runs at every wake (about 110 s for 100 reads) and logs `soak: N reads, sht3x errors A, ds3231 errors D, ds3231 stopped S`; only a run with `stopped 0` says anything about the DS3231's data. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
+
+## Plan 3 run on the original unit (2026-12-02)
+
+With owner approval the test and normal builds were flashed app-only at 0x10000 on COM4 (same chip and stock partition table checked read-only first, images hash-verified). *Hardware test* unless marked. The other steps of the plan's hardware run (thermometer comparison, clock without Wi-Fi, unplugging a module, daily drift, two logged hourly wakes) were **skipped by owner decision** and are not verified. The logs stay private.
+
+- Sensor: the module is an SHT3x, not the AHT20 of the design (*owner report*). The AHT20 driver had got no answer at 0x38 on any boot of the first test build. The SHT3x driver found it at 0x44; a soak of 100 reads had 0 errors.
+- DS3231: found, 100 reads with 0 errors and the time advancing. A first module with the stop flag set was set from the internet (`clock: ds3231 set`) and its time read back. It kept the time while USB was unplugged (the boot at 22:38) and over two flash resets: `clock: ds3231`, read before Wi-Fi.
+- Indoor: 31.9 °C, 67 % at 22:53 and 23:00, not compared with a thermometer.
+- Time: synced on four of five wakes that tried; off by 508, 69 and 1,177 ms against the internet on the last three. The failure and Plan 2's are not explained. Wi-Fi connected in 4,282, 1,945, 4,267, 4,261 and 4,276 ms.
+- Panel: all five logged refreshes took 21,924–21,926 ms (Plan 2: 13,946 and 13,948 ms, and one of 21,923 ms). The cause is not known. The owner has not reported on the image of this run.
+- Schedule: at 23:00 it planned 06:00 and drew the evening screen. The 06:00 wake and the early-wake wait have not been observed.
+- Not confirmed: whether the DS3231's coin-cell charging part is removed, whether both pull-up pairs (4.7 kΩ on the DS3231, 10 kΩ on the sensor; *owner measured*) are fitted, and the SDA and SCL voltages.
+- Log privacy: no Wi-Fi name, password or MAC address in the logs.
 
 ## Plan 2 run on the original unit (2026-12-02)
 
