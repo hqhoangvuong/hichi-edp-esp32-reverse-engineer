@@ -27,14 +27,17 @@ Use 3.3 V, never 5 V, and one pair of pull-ups (2.0–4.7 kΩ). Keep SCL on GPIO
 
 ## Settings
 
-Until the setup page exists, the settings come from `idf.py menuconfig` → **Station settings (until the setup page)**: Wi-Fi name and password, the place name shown on screen, latitude and longitude for the forecast (decimal degrees), the first and last update hour, the indoor temperature offset in tenths of a degree (`STATION_TEMP_OFFSET_C10`), and the number of I2C soak reads at boot (`STATION_BUS_SOAK_READS`, 0 for normal use). They are stored in `prototype/station/sdkconfig`, which git ignores; never copy them into `sdkconfig.defaults`. Neither the app nor the Wi-Fi library logs the Wi-Fi name, the password, the router's MAC address or the LAN address (the library's own INFO messages are switched off). The Wi-Fi driver's NVS use and the radio's calibration storage are off, so the stock firmware's NVS data is neither read nor written; the app writes only the display driver's `hichi_epd` record. The radio therefore calibrates fully on each wake.
+Wi-Fi, place, coordinates, active hours, holidays, birthdays and the indoor temperature offset are set from the phone and kept in NVS (namespace `station`, key `cfg`, one versioned record). The app image holds no network name or password. NVS is never erased; the stock firmware's keys are neither read nor written, and without a usable NVS the defaults apply and saving reports the error. Neither the app nor the Wi-Fi library logs the Wi-Fi name, the password, the router's MAC address or the LAN address. The Wi-Fi driver's own NVS use and the radio's calibration storage are off, so the radio calibrates fully on each wake.
+
+With no saved settings the station still shows the calendar when the DS3231 has the time; otherwise it says "Clock not set" and "Hold the button for 3 seconds to set up", and looks again after an hour.
+
+`idf.py menuconfig` -> **Station** has two development options: `STATION_FORCE_SETUP` (open setup at every boot) and `STATION_BUS_SOAK_READS` (I2C soak test at every wake, 0 for normal use).
 
 ## Build
 
 ```powershell
 . 'C:/Espressif/tools/Microsoft.v6.1.PowerShell_profile.ps1'
 Set-Location prototype/station
-idf.py menuconfig        # once: Station settings
 idf.py --no-ccache build
 ```
 

@@ -45,7 +45,7 @@ Detailed plan: `docs/superpowers/plans/2026-12-02-station-3-aht20-ds3231.md`
 
 Detailed plan: `docs/superpowers/plans/2026-12-02-station-4-phone-setup.md`
 
-- [ ] 1. Saved settings with validation (Wi-Fi, city, hours, holidays, offset, up to 30 birthdays)
+- [x] 1. Saved settings with validation (Wi-Fi, city, hours, holidays, offset, up to 30 birthdays)
 - [ ] 2. Button: wake, short press refresh, long press (≥ 3 s) setup
 - [ ] 3. Setup screen on the e-paper (network, password, address)
 - [ ] 4. Access point and captive portal (random password, 10-minute limit)

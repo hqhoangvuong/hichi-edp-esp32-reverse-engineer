@@ -23,7 +23,9 @@
 #include "station_ds3231.h"
 #include "station_forecast.h"
 #include "station_schedule.h"
+#include "settings_store.h"
 #include "station_screen.h"
+#include "station_settings.h"
 #include "station_sht3x.h"
 #include "time_sync.h"
 #include "weather_fetch.h"
@@ -37,6 +39,7 @@ enum {
     SNTP_ATTEMPT_MS = 8000,
     BODY_SIZE = 4096,
     CLOCK_RETRY_S = 2 * 60,  // keep in step with station_clock_not_set_texts()
+    UNCONFIGURED_RETRY_S = 3600,  // nothing can change until someone presses the button
     MIN_SLEEP_S = 60,
 };
 
@@ -44,6 +47,7 @@ static RTC_DATA_ATTR station_weather_cache_t s_cache;
 static RTC_DATA_ATTR int64_t s_last_sync_utc;
 static RTC_DATA_ATTR bool s_rtc_suspect;  // the last write to the DS3231 failed
 
+static station_settings_t s_settings;
 static uint8_t s_frame[HICHI_DISPLAY_FRAME_BYTES];
 static char s_body[BODY_SIZE];
 
@@ -64,8 +68,8 @@ static const char *outcome_text(hichi_display_outcome_t outcome)
 static void fetch_weather(int64_t now)
 {
     char url[512];
-    if (!station_forecast_url(CONFIG_STATION_LATITUDE, CONFIG_STATION_LONGITUDE, url, sizeof(url))) {
-        ESP_LOGE(TAG, "weather: latitude/longitude setting is not a plain decimal number");
+    if (!station_forecast_url(s_settings.latitude, s_settings.longitude, url, sizeof(url))) {
+        ESP_LOGE(TAG, "weather: the coordinates are not usable");
         return;
     }
     size_t length = 0;
@@ -134,7 +138,7 @@ static void soak_bus(const station_i2c_t *bus)
 static void read_indoor(const station_i2c_t *bus, station_indoor_t *indoor)
 {
     const station_sht3x_status_t status =
-        station_sht3x_read(bus, CONFIG_STATION_TEMP_OFFSET_C10, indoor);
+        station_sht3x_read(bus, s_settings.temp_offset_c10, indoor);
     if (status == STATION_SHT3X_OK) {
         const int magnitude = indoor->temp_c10 < 0 ? -indoor->temp_c10 : indoor->temp_c10;
         ESP_LOGI(TAG, "indoor: %s%d.%d C, %u %%", indoor->temp_c10 < 0 ? "-" : "", magnitude / 10,
@@ -194,13 +198,13 @@ static void set_ds3231(const station_i2c_t *bus)
 // Wi-Fi, time and weather. The radio is off when this returns.
 static void go_online(const station_i2c_t *bus, station_rtc_status_t rtc, bool sync_now)
 {
-    if (CONFIG_STATION_WIFI_SSID[0] == '\0') {
-        ESP_LOGW(TAG, "wifi: not configured (idf.py menuconfig -> Station settings)");
+    if (!station_settings_configured(&s_settings)) {
+        ESP_LOGW(TAG, "wifi: not set up (hold the button for 3 seconds)");
         return;
     }
     int elapsed_ms = 0, rssi = 0;
-    esp_err_t err = wifi_link_up(CONFIG_STATION_WIFI_SSID, CONFIG_STATION_WIFI_PASSWORD,
-                                 WIFI_TIMEOUT_MS, &elapsed_ms, &rssi);
+    esp_err_t err = wifi_link_up(s_settings.ssid, s_settings.password, WIFI_TIMEOUT_MS,
+                                 &elapsed_ms, &rssi);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "wifi: failed (%s)", esp_err_to_name(err));
         wifi_link_down();
@@ -272,6 +276,12 @@ void app_main(void)
 {
     // Give native USB time to reconnect so the log can be read.
     vTaskDelay(pdMS_TO_TICKS(3000));
+    const esp_err_t settings = settings_store_load(&s_settings);
+    if (settings == ESP_ERR_NOT_FOUND) {
+        ESP_LOGI(TAG, "settings: none");
+    } else if (settings != ESP_OK) {
+        ESP_LOGW(TAG, "settings: using the defaults (%s)", esp_err_to_name(settings));
+    }
     station_i2c_t bus;
     open_bus(&bus);
     soak_bus(&bus);
@@ -289,8 +299,7 @@ void app_main(void)
         ESP_LOGI(TAG, "wake: cause=%s, clock not set", timer ? "timer" : "reset");
     }
 
-    const station_hours_t hours = {(uint8_t)CONFIG_STATION_ACTIVE_START_HOUR,
-                                   (uint8_t)CONFIG_STATION_ACTIVE_END_HOUR};
+    const station_hours_t hours = {s_settings.start_hour, s_settings.end_hour};
     // The ESP32's sleep timer tends to be early; the screen should show the hour.
     const int wait_s = timer && station_clock_valid(now) ? station_early_wake_wait_s(now, hours) : 0;
     if (wait_s > 0) {
@@ -304,10 +313,12 @@ void app_main(void)
     const station_power_t power = {.external = true};  // USB prototype (spec 7)
 
     if (!station_clock_valid(now)) {
-        station_clock_not_set_draw(true, &power, s_frame);
+        const bool configured = station_settings_configured(&s_settings);
+        const int retry_s = configured ? CLOCK_RETRY_S : UNCONFIGURED_RETRY_S;
+        station_clock_not_set_draw(configured, &power, s_frame);
         update_display(&indoor);
-        ESP_LOGI(TAG, "sleep: clock not set, next try in %d s", CLOCK_RETRY_S);
-        sleep_for(CLOCK_RETRY_S);
+        ESP_LOGI(TAG, "sleep: clock not set, next try in %d s", retry_s);
+        sleep_for(retry_s);
     }
 
     const station_next_t next = station_next_wake(now, hours);
@@ -317,12 +328,12 @@ void app_main(void)
     screen.today = local.date;
     screen.hour = local.hour;
     screen.minute = local.minute;
-    station_weather_build(&s_cache, now, next.last_of_day, CONFIG_STATION_PLACE, &screen.weather);
+    station_weather_build(&s_cache, now, next.last_of_day, s_settings.place, &screen.weather);
     screen.indoor = indoor;
     screen.power = power;
-    screen.holiday_mask = STATION_HOLIDAYS_ALL;
-    screen.birthdays = NULL;  // setup page: plan 4
-    screen.birthday_count = 0;
+    screen.holiday_mask = s_settings.holiday_mask;
+    screen.birthdays = s_settings.birthdays;
+    screen.birthday_count = s_settings.birthday_count;
     station_screen_draw(&screen, s_frame);
     update_display(&indoor);
 
