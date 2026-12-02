@@ -27,6 +27,8 @@ Use 3.3 V, never 5 V, and one pair of pull-ups (2.0–4.7 kΩ). Keep SCL on GPIO
 
 ## Phone setup
 
+The code is host-tested and builds; it has not run on the device yet (2026-12-03), so what phones do with it is *inference*.
+
 Setup opens on the first boot without saved settings (once per reset), after holding the button for at least 3 seconds, and at every boot with `STATION_FORCE_SETUP`. A short press refreshes the screen at once. Do not hold the button while plugging in.
 
 1. The e-paper shows a network name, a random password and an address. The network is WPA2, on channel 6, for at most two phones, and closes after 10 minutes.
