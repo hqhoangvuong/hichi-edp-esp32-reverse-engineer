@@ -29,16 +29,16 @@ Detailed plan: `docs/superpowers/plans/2026-12-01-station-1-calendar-screen.md`
 - [x] 8. Hourly cycle: time, weather, draw, refresh, deep sleep
 - [ ] 9. One-day run on the Hichi **[approval]** — ran in part 2026-12-02; the rest skipped by owner decision (see `prototype/station/README.md`)
 
-## Plan 3: AHT20 and DS3231 (needs the button on GPIO2)
+## Plan 3: SHT3x and DS3231 (needs the button on GPIO2; designed for an AHT20)
 
 Detailed plan: `docs/superpowers/plans/2026-12-02-station-3-aht20-ds3231.md`
 
 - [ ] 1. Module preparation and wiring to GPIO20/21 **[owner, hardware]**
 - [x] 2. I2C bus check at boot
 - [x] 3. DS3231 driver (UTC, stopped-clock detection)
-- [x] 4. AHT20 driver (checksum, °C and %RH)
+- [x] 4. SHT3x driver (checksum, °C and %RH)
 - [x] 5. DS3231 as the clock; internet time corrects it
-- [x] 6. AHT20 indoor readings, offset, panel 0–40 °C gate, graceful absence
+- [x] 6. SHT3x indoor readings, offset, panel 0–40 °C gate, graceful absence
 - [ ] 7. Hardware run **[approval]**; thermometer comparison and clock without Wi-Fi **[owner, hardware]**
 
 ## Plan 4: Setup from a phone

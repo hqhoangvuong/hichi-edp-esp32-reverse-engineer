@@ -1,6 +1,6 @@
 // Station app: one update per wake, then deep sleep until the next.
 //
-// Wake -> AHT20 and DS3231 -> Wi-Fi -> internet time (once a day, also written
+// Wake -> SHT3x and DS3231 -> Wi-Fi -> internet time (once a day, also written
 // to the DS3231) -> Open-Meteo -> radio off ->
 // draw (calendar, or "Clock not set" without a valid clock) -> panel update ->
 // deep sleep. The forecast and the last sync time survive deep sleep in RTC
@@ -18,13 +18,13 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hichi_display.h"
-#include "station_aht20.h"
 #include "station_bus.h"
 #include "station_clock.h"
 #include "station_ds3231.h"
 #include "station_forecast.h"
 #include "station_schedule.h"
 #include "station_screen.h"
+#include "station_sht3x.h"
 #include "time_sync.h"
 #include "weather_fetch.h"
 #include "wifi_link.h"
@@ -91,22 +91,26 @@ static void open_bus(station_i2c_t *bus)
         ESP_LOGE(TAG, "i2c: failed (%s)", esp_err_to_name(err));
         return;
     }
-    const bool aht20 = station_bus_probe(STATION_AHT20_ADDRESS);
+    const char *sht3x = "missing";
+    if (station_bus_probe(STATION_SHT3X_ADDRESS)) {
+        sht3x = "found at 0x44";
+    } else if (station_bus_probe(STATION_SHT3X_ADDRESS_ALT)) {
+        sht3x = "found at 0x45";
+    }
     const bool ds3231 = station_bus_probe(STATION_DS3231_ADDRESS);
-    ESP_LOGI(TAG, "i2c: aht20=%s ds3231=%s", aht20 ? "found" : "missing",
-             ds3231 ? "found" : "missing");
+    ESP_LOGI(TAG, "i2c: sht3x=%s ds3231=%s", sht3x, ds3231 ? "found" : "missing");
 }
 
 // Hardware test: do the two modules disturb each other on the shared bus?
 static void soak_bus(const station_i2c_t *bus)
 {
     const int reads = CONFIG_STATION_BUS_SOAK_READS;
-    int aht20_errors = 0, ds3231_errors = 0, ds3231_stopped = 0;
+    int sht3x_errors = 0, ds3231_errors = 0, ds3231_stopped = 0;
     int64_t first_utc = 0, first_us = 0;
     for (int i = 0; i < reads; ++i) {
         station_indoor_t indoor;
         int64_t utc = 0;
-        aht20_errors += station_aht20_read(bus, 0, &indoor) != STATION_AHT20_OK;
+        sht3x_errors += station_sht3x_read(bus, 0, &indoor) != STATION_SHT3X_OK;
         const station_rtc_status_t rtc = station_ds3231_read(bus, &utc);
         const int64_t now_us = esp_timer_get_time();
         if (rtc == STATION_RTC_STOPPED) {
@@ -122,21 +126,21 @@ static void soak_bus(const station_i2c_t *bus)
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
     if (reads > 0) {
-        ESP_LOGI(TAG, "soak: %d reads, aht20 errors %d, ds3231 errors %d, ds3231 stopped %d", reads,
-                 aht20_errors, ds3231_errors, ds3231_stopped);
+        ESP_LOGI(TAG, "soak: %d reads, sht3x errors %d, ds3231 errors %d, ds3231 stopped %d", reads,
+                 sht3x_errors, ds3231_errors, ds3231_stopped);
     }
 }
 
 static void read_indoor(const station_i2c_t *bus, station_indoor_t *indoor)
 {
-    const station_aht20_status_t status =
-        station_aht20_read(bus, CONFIG_STATION_TEMP_OFFSET_C10, indoor);
-    if (status == STATION_AHT20_OK) {
+    const station_sht3x_status_t status =
+        station_sht3x_read(bus, CONFIG_STATION_TEMP_OFFSET_C10, indoor);
+    if (status == STATION_SHT3X_OK) {
         const int magnitude = indoor->temp_c10 < 0 ? -indoor->temp_c10 : indoor->temp_c10;
         ESP_LOGI(TAG, "indoor: %s%d.%d C, %u %%", indoor->temp_c10 < 0 ? "-" : "", magnitude / 10,
                  magnitude % 10, indoor->humidity_pct);
     } else {
-        ESP_LOGW(TAG, "indoor: unavailable (%s)", station_aht20_status_text(status));
+        ESP_LOGW(TAG, "indoor: unavailable (%s)", station_sht3x_status_text(status));
     }
 }
 

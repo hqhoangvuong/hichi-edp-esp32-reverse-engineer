@@ -1,6 +1,6 @@
 #pragma once
 
-// Fake I2C bus with a DS3231 (0x68) and an AHT20 (0x38) for the station tests.
+// Fake I2C bus with a DS3231 (0x68) and an SHT3x (0x44 or 0x45) for the station tests.
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -8,19 +8,20 @@
 
 #include "station_i2c.h"
 
-enum { FAKE_RTC_ADDRESS = 0x68, FAKE_AHT_ADDRESS = 0x38, FAKE_RTC_REGISTERS = 0x13 };
+enum { FAKE_RTC_ADDRESS = 0x68, FAKE_RTC_REGISTERS = 0x13 };
 
 typedef struct {
-    bool rtc_present, aht_present;
+    bool rtc_present;
+    uint8_t sht_address;  // 0: absent
     uint8_t rtc[FAKE_RTC_REGISTERS];
     bool osf_sticks;            // status bit 7 cannot be cleared
     int rtc_corrupt_writes;     // this many time writes are acknowledged but stored wrong
-    uint8_t aht_status;         // returned by a 1-byte read
-    bool aht_never_calibrates;  // the init command does not set bit 3
-    uint8_t aht_frame[7];       // returned by a 7-byte read
-    int aht_busy_reads;         // this many 7-byte reads report busy
-    int aht_bad_crc_reads;      // then this many have a wrong CRC
-    int aht_triggers, aht_inits;
+    uint8_t sht_frame[6];       // returned by a 6-byte read after a trigger
+    bool sht_measuring;         // a trigger was written and not read yet
+    int sht_busy_reads;         // this many reads are refused (still measuring)
+    int sht_bad_crc_reads;      // then this many have a wrong CRC
+    size_t sht_bad_crc_byte;    // which CRC byte is wrong: 2 or 5
+    int sht_triggers;
     int rtc_reads;
     uint8_t rtc_read_register;
     size_t rtc_read_len;
@@ -52,17 +53,12 @@ static inline bool fake_i2c_write(void *ctx, uint8_t address, const uint8_t *dat
         }
         return true;
     }
-    if (address == FAKE_AHT_ADDRESS && f->aht_present) {
-        static const uint8_t INIT[3] = {0xbe, 0x08, 0x00};
-        static const uint8_t TRIGGER[3] = {0xac, 0x33, 0x00};
+    if (f->sht_address != 0 && address == f->sht_address) {
+        static const uint8_t TRIGGER[2] = {0x24, 0x00};  // high repeatability, no stretching
         ++f->writes;
-        if (len == 3 && memcmp(data, INIT, 3) == 0) {
-            ++f->aht_inits;
-            if (!f->aht_never_calibrates) {
-                f->aht_status |= 0x08;
-            }
-        } else if (len == 3 && memcmp(data, TRIGGER, 3) == 0) {
-            ++f->aht_triggers;
+        if (len == 2 && memcmp(data, TRIGGER, 2) == 0) {
+            ++f->sht_triggers;
+            f->sht_measuring = true;
         }
         return true;
     }
@@ -72,23 +68,19 @@ static inline bool fake_i2c_write(void *ctx, uint8_t address, const uint8_t *dat
 static inline bool fake_i2c_read(void *ctx, uint8_t address, uint8_t *data, size_t len)
 {
     fake_i2c_t *f = ctx;
-    if (address != FAKE_AHT_ADDRESS || !f->aht_present) {
+    if (f->sht_address == 0 || address != f->sht_address || !f->sht_measuring ||
+        len != sizeof(f->sht_frame)) {
+        return false;  // no data without a measurement: the sensor does not acknowledge
+    }
+    if (f->sht_busy_reads > 0) {
+        --f->sht_busy_reads;
         return false;
     }
-    if (len == 1) {
-        data[0] = f->aht_status;
-        return true;
-    }
-    if (len != sizeof(f->aht_frame)) {
-        return false;
-    }
-    memcpy(data, f->aht_frame, len);
-    if (f->aht_busy_reads > 0) {
-        --f->aht_busy_reads;
-        data[0] |= 0x80;
-    } else if (f->aht_bad_crc_reads > 0) {
-        --f->aht_bad_crc_reads;
-        data[6] = (uint8_t)~data[6];
+    f->sht_measuring = false;
+    memcpy(data, f->sht_frame, len);
+    if (f->sht_bad_crc_reads > 0) {
+        --f->sht_bad_crc_reads;
+        data[f->sht_bad_crc_byte] = (uint8_t)~data[f->sht_bad_crc_byte];
     }
     return true;
 }

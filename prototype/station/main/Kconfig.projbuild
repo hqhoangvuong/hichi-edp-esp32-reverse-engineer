@@ -46,7 +46,7 @@ menu "Station settings (until the setup page)"
         range -100 100
         default 0
         help
-            Added to the AHT20 reading, for the screen and for the panel's
+            Added to the SHT3x reading, for the screen and for the panel's
             0-40 degree limit. -12 means 1.2 degrees lower.
 
     config STATION_BUS_SOAK_READS
@@ -54,7 +54,7 @@ menu "Station settings (until the setup page)"
         range 0 1000
         default 0
         help
-            Hardware test only. Reads the AHT20 and the DS3231 this many times,
+            Hardware test only. Reads the SHT3x and the DS3231 this many times,
             1 s apart, and logs the error counts. 0 switches it off.
 
 endmenu

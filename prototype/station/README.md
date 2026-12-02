@@ -3,25 +3,27 @@
 This ESP-IDF 6.1 app is the weather and calendar firmware (design: [`docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md`](../../docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md), roadmap: [`docs/superpowers/plans/2026-12-01-station-roadmap.md`](../../docs/superpowers/plans/2026-12-01-station-roadmap.md)). It runs on its own on USB power:
 
 1. It wakes on the hour during the active hours (default 06:00–23:00, Vietnam time, UTC+7).
-2. It reads the AHT20 (before Wi-Fi warms the board) and the DS3231, and sets its clock from the DS3231. If the sleep timer woke it a little early (up to 5 minutes), it waits for the hour with the radio off.
+2. It reads the SHT3x (before Wi-Fi warms the board) and the DS3231, and sets its clock from the DS3231. If the sleep timer woke it a little early (up to 5 minutes), it waits for the hour with the radio off.
 3. It joins Wi-Fi (trying the last access point's channel first), gets the internet time once a day (and writes it to the DS3231), and downloads the forecast from Open-Meteo over HTTPS. Then it switches the radio off.
-4. It draws layout A with [`hichi_station`](../components/hichi_station): today's date, the month with Vietnamese holidays, the indoor temperature and humidity, and the weather. The weather is current conditions, or tomorrow's forecast on the last update of the evening, marked "Offline" when older than 2 hours. The panel is updated with `hichi_display_update()`, which gets the AHT20 temperature and defers outside 0–40 °C.
+4. It draws layout A with [`hichi_station`](../components/hichi_station): today's date, the month with Vietnamese holidays, the indoor temperature and humidity, and the weather. The weather is current conditions, or tomorrow's forecast on the last update of the evening, marked "Offline" when older than 2 hours. The panel is updated with `hichi_display_update()`, which gets the SHT3x temperature and defers outside 0–40 °C.
 5. It deep-sleeps until the next update. Nothing wakes between the last evening update and the first morning one.
 
 The forecast and the time of the last sync survive deep sleep in RTC memory. The DS3231 holds UTC and keeps the date through resets. If it is missing, its stop flag or a bad value says its time was lost, its last write failed, or it is behind the last internet sync, its date is never used: the ESP32's own clock carries on if it was still running, and internet time is asked for at once when the DS3231 needs repair. With neither, after a reset, the clock is unknown: the screen shows "Clock not set" instead of a guessed date and tries again every 2 minutes.
 
-A missing AHT20 hides the indoor block. Plan 3's hardware run is still to come: nothing about the two modules is verified on the device yet.
+A missing SHT3x hides the indoor block. The SHT3x driver has not run against the sensor yet; the DS3231 has (see the log in `evidence/private`, 2026-12-02, not published).
 
 Not yet: birthdays and the phone setup page (plan 4), the battery (plan 5). The battery icon shows external power.
 
-## AHT20 and DS3231
+## SHT3x and DS3231
+
+The owner's sensor module is an SHT3x (*owner report*, 2026-12-02), not the AHT20 of the design.
 
 | Module | VCC | GND | SDA | SCL | Address |
 |---|---|---|---|---|---|
-| AHT20 | 3.3 V | GND | GPIO20 | GPIO21 | 0x38 |
+| SHT3x | 3.3 V | GND | GPIO20 | GPIO21 | 0x44 (or 0x45) |
 | DS3231 | 3.3 V | GND | GPIO20 | GPIO21 | 0x68 |
 
-Use 3.3 V, never 5 V, and one pair of pull-ups (2.0–4.7 kΩ). Keep SCL on GPIO21: the ROM and the bootloader print on that pin at every boot, which cannot form a START on SCL but could on SDA (*inference*). ASAIR's 2019 AHT20 manual says no other device may share its bus; the 2020 manual no longer does. `STATION_BUS_SOAK_READS` is there to check that on the hardware.
+Use 3.3 V, never 5 V, and one pair of pull-ups (2.0–4.7 kΩ). Keep SCL on GPIO21: the ROM and the bootloader print on that pin at every boot, which cannot form a START on SCL but could on SDA (*inference*). `STATION_BUS_SOAK_READS` checks on the hardware that the two modules do not disturb each other.
 
 ## Settings
 
@@ -55,7 +57,7 @@ Native USB disappears while the chip sleeps, so a log reader has to reopen COM4 
 One wake looks like this (values vary):
 
 ```
-station: i2c: aht20=found ds3231=found
+station: i2c: sht3x=found at 0x44 ds3231=found
 station: indoor: 25.4 C, 62 %
 station: clock: ds3231 (system clock was off by 812 ms)
 station: wake: cause=timer local=2026-12-02 15:00:03
@@ -66,7 +68,7 @@ station: display: refreshed in 15200 ms
 station: sleep: next wake 16:00 (3520 s)
 ```
 
-`time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the DS3231 was off (without a DS3231, the ESP32's own clock), followed by `clock: ds3231 set` or `clock: ds3231 set failed`; after a reset it reads `time: synced (clock was not set)`. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Without a usable module the first lines read `i2c: … missing` or `i2c: failed (…)`, `indoor: unavailable (…)`, and `clock: system (ds3231 …)` or `clock: unknown (ds3231 …)`. `ds3231 not believed` means it answers, but its last write failed or it is behind the last internet sync. `wake: early, waiting N s` is the wait for the hour. The soak test, when switched on, runs at every wake (about 110 s for 100 reads) and logs `soak: N reads, aht20 errors A, ds3231 errors D, ds3231 stopped S`; only a run with `stopped 0` says anything about the DS3231's data. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
+`time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the DS3231 was off (without a DS3231, the ESP32's own clock), followed by `clock: ds3231 set` or `clock: ds3231 set failed`; after a reset it reads `time: synced (clock was not set)`. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Without a usable module the first lines read `i2c: … missing` or `i2c: failed (…)`, `indoor: unavailable (…)`, and `clock: system (ds3231 …)` or `clock: unknown (ds3231 …)`. `ds3231 not believed` means it answers, but its last write failed or it is behind the last internet sync. `wake: early, waiting N s` is the wait for the hour. The soak test, when switched on, runs at every wake (about 110 s for 100 reads) and logs `soak: N reads, sht3x errors A, ds3231 errors D, ds3231 stopped S`; only a run with `stopped 0` says anything about the DS3231's data. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
 
 ## Plan 2 run on the original unit (2026-12-02)
 

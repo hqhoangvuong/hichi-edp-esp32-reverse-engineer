@@ -3,8 +3,8 @@
 #include "driver/i2c_master.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "station_aht20.h"
 #include "station_ds3231.h"
+#include "station_sht3x.h"
 
 enum {
     PIN_SDA = 20,
@@ -12,10 +12,11 @@ enum {
     SCL_HZ = 100000,
     TRANSFER_TIMEOUT_MS = 100,
     PROBE_TIMEOUT_MS = 50,
-    DEVICE_COUNT = 2,
+    DEVICE_COUNT = 3,
 };
 
-static const uint8_t ADDRESSES[DEVICE_COUNT] = {STATION_AHT20_ADDRESS, STATION_DS3231_ADDRESS};
+static const uint8_t ADDRESSES[DEVICE_COUNT] = {STATION_SHT3X_ADDRESS, STATION_SHT3X_ADDRESS_ALT,
+                                                STATION_DS3231_ADDRESS};
 
 static i2c_master_bus_handle_t s_bus;
 static i2c_master_dev_handle_t s_devices[DEVICE_COUNT];

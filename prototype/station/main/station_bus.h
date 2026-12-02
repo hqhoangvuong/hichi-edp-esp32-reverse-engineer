@@ -1,6 +1,6 @@
 #pragma once
 
-// The station's I2C bus (AHT20 and DS3231): SDA GPIO20, SCL GPIO21, 100 kHz.
+// The station's I2C bus (SHT3x and DS3231): SDA GPIO20, SCL GPIO21, 100 kHz.
 // GPIO21 is also UART0 TX, where the ROM and the bootloader print at every
 // boot. As SCL that cannot form a START, because SDA idles high meanwhile.
 
