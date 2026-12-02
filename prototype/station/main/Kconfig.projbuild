@@ -41,4 +41,20 @@ menu "Station settings (until the setup page)"
         range 0 23
         default 23
 
+    config STATION_TEMP_OFFSET_C10
+        int "Indoor temperature offset in tenths of a degree C"
+        range -100 100
+        default 0
+        help
+            Added to the AHT20 reading, for the screen and for the panel's
+            0-40 degree limit. -12 means 1.2 degrees lower.
+
+    config STATION_BUS_SOAK_READS
+        int "I2C soak test: reads of both modules at boot"
+        range 0 1000
+        default 0
+        help
+            Hardware test only. Reads the AHT20 and the DS3231 this many times,
+            1 s apart, and logs the error counts. 0 switches it off.
+
 endmenu

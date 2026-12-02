@@ -17,6 +17,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hichi_display.h"
+#include "station_aht20.h"
+#include "station_bus.h"
+#include "station_ds3231.h"
 #include "station_forecast.h"
 #include "station_schedule.h"
 #include "station_screen.h"
@@ -76,6 +79,39 @@ static void fetch_weather(int64_t now)
         return;
     }
     s_cache = (station_weather_cache_t){.valid = true, .fetched_utc = now, .forecast = forecast};
+}
+
+static void open_bus(station_i2c_t *bus)
+{
+    const esp_err_t err = station_bus_open(bus);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "i2c: failed (%s)", esp_err_to_name(err));
+        return;
+    }
+    const bool aht20 = station_bus_probe(STATION_AHT20_ADDRESS);
+    const bool ds3231 = station_bus_probe(STATION_DS3231_ADDRESS);
+    ESP_LOGI(TAG, "i2c: aht20=%s ds3231=%s", aht20 ? "found" : "missing",
+             ds3231 ? "found" : "missing");
+}
+
+// Hardware test: do the two modules disturb each other on the shared bus?
+static void soak_bus(const station_i2c_t *bus)
+{
+    const int reads = CONFIG_STATION_BUS_SOAK_READS;
+    int aht20_errors = 0, ds3231_errors = 0;
+    for (int i = 0; i < reads; ++i) {
+        station_indoor_t indoor;
+        int64_t utc = 0;
+        aht20_errors += station_aht20_read(bus, 0, &indoor) != STATION_AHT20_OK;
+        // A stopped clock answered correctly; only no answer or garbage counts.
+        const station_rtc_status_t rtc = station_ds3231_read(bus, &utc);
+        ds3231_errors += rtc == STATION_RTC_ABSENT || rtc == STATION_RTC_INVALID;
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+    if (reads > 0) {
+        ESP_LOGI(TAG, "soak: %d reads, aht20 errors %d, ds3231 errors %d", reads, aht20_errors,
+                 ds3231_errors);
+    }
 }
 
 // Wi-Fi, time and weather. The radio is off when this returns.
@@ -151,6 +187,10 @@ void app_main(void)
 {
     // Give native USB time to reconnect so the log can be read.
     vTaskDelay(pdMS_TO_TICKS(3000));
+    station_i2c_t bus;
+    open_bus(&bus);
+    soak_bus(&bus);
+    station_bus_close();
     const bool timer = (esp_sleep_get_wakeup_causes() & (1u << ESP_SLEEP_WAKEUP_TIMER)) != 0;
     int64_t now = time(NULL);
     if (station_clock_valid(now)) {
