@@ -30,7 +30,7 @@ The host renders the same screens: `make -C prototype/host_test demo` writes `bu
 
 ## Flash (owner approval required for each run)
 
-App-only, keeping the bootloader, partition table and NVS:
+App-only, keeping the bootloader, partition table and NVS. Before the first flash of a unit, read its table at 0x8000: an image over 1 MB does not fit ESP-IDF's default table (1 MB `factory`).
 
 ```powershell
 esptool --chip esp32c3 -p COM4 --after watchdog-reset write-flash 0x10000 build/hichi_station.bin
@@ -52,6 +52,19 @@ station: sleep: next wake 16:00 (3520 s)
 ```
 
 `time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the sleep timer drifted since the previous day; after a reset it reads `time: synced (clock was not set)`. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
+
+## Plan 2 run on the original unit (2026-12-02)
+
+With owner approval, the original unit (ESP32-C3 rev v0.4) was flashed on COM4 and its log captured with DTR/RTS low from 19:12 to 19:30. The remaining steps of the plan's hardware run (two logged hourly wakes, a wake with Wi-Fi off, the 23:00 and 06:00 overnight check) were **skipped by owner decision** on 2026-12-02; they are not verified. All results below are *hardware test* unless marked.
+
+- Device layout: before the run the device held ESP-IDF's default partition table (1 MB `factory`) and the `prototype/build` bootloader; `prototype/README.md` records that the first prototype flash wrote the bootloader and table. With owner approval, the stock table was written at 0x8000 and the stock NVS (0x9000–0xDFFF) restored, both from `firmware.bin`. With the stock table NVS had no free page (`ESP_ERR_NVS_NO_FREE_PAGES`), so the display driver could not start; the stock NVS gave one back. The bootloader is still ESP-IDF's. The app slot is `app0`.
+- Wi-Fi: 2.4 GHz had to be on (the ESP32-C3 has no 5 GHz; the first attempt failed with it off, *owner report* for the router setting). Then connected in 8,709, 3,799, 3,787 and 1,387 ms.
+- Time: synced at 19:16 (about 3 s) and 19:29 (about 10 s, on a later try), failed at 19:20 (one 10 s try) and 19:26 (three 8 s tries). The cause is not known. The retry and the 2-minute interval came from this run (`c4756c8`).
+- Weather: 705 and 704 bytes over HTTPS, certificate validated; main stack 4,208 and 4,192 bytes never used.
+- Refresh: 13,946 and 13,948 ms (display step 15,253 and 15,232 ms), power-off 154 ms, panel hibernated. One refresh at 19:26 took 21,923 ms; the cause is not known.
+- Schedule: at 19:29 it set the next wake to 20:00. The log capture was stopped at 19:40:54, so the 20:00 wake has no log. Windows recorded the USB device arriving at 19:59:51 and leaving at 20:00:15, and the owner reports the screen showed 20:00 with the weather (*owner report*).
+- Screen: the owner reports the 19:29 screen showed the calendar and weather (*owner report*).
+- Log privacy: no Wi-Fi name, password or MAC address in the captured log.
 
 ## Plan 1 run on the original unit (2026-12-01)
 
