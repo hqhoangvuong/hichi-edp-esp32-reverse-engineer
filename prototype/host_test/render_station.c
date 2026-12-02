@@ -6,6 +6,7 @@
 
 #include "station_sample.h"
 #include "station_screen.h"
+#include "station_setup_page.h"
 
 static uint8_t frame[HICHI_GFX_FRAME_BYTES];
 
@@ -85,6 +86,28 @@ int main(int argc, char **argv)
     snprintf(path, sizeof(path), "%s/station_clock_not_set.bin", dir);
     FILE *out = fopen(path, "wb");
     if (out == NULL || fwrite(frame, 1, sizeof(frame), out) != sizeof(frame)) {
+        perror(path);
+        failed = 1;
+    } else {
+        printf("wrote %s\n", path);
+    }
+    if (out != NULL) {
+        fclose(out);
+    }
+
+    // The phone page with sample values, to look at in a browser.
+    static char page[STATION_PAGE_MAX];
+    station_settings_t settings;
+    station_settings_default(&settings);
+    snprintf(settings.ssid, sizeof(settings.ssid), "Home 2.4");
+    settings.birthday_count = 2;
+    settings.birthdays[0] = (station_birthday_t){"Mom", 12, 14, 0};
+    settings.birthdays[1] = (station_birthday_t){"An", 12, 28, 1990};
+    const size_t length = station_setup_page_render(&settings, "Enter the password, or tick the box for no password.",
+                                                    page, sizeof(page));
+    snprintf(path, sizeof(path), "%s/setup_page.html", dir);
+    out = fopen(path, "wb");
+    if (length == 0 || out == NULL || fwrite(page, 1, length, out) != length) {
         perror(path);
         failed = 1;
     } else {
