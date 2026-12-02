@@ -344,6 +344,27 @@ static void test_six_row_labels_clear_number(void)
     }
 }
 
+// After a reset with no internet the screen must not show any date.
+static void test_clock_not_set_screen(void)
+{
+    const char *title, *line1, *line2;
+    station_clock_not_set_texts(&title, &line1, &line2);
+    CHECK(strcmp(line2, "Next try in 2 minutes.") == 0);
+    const station_power_t power = {.external = true};
+    station_clock_not_set_draw(&power, frame);
+    int black = 0;
+    for (int y = 120; y <= 150; ++y) {
+        for (int x = 0; x < HICHI_GFX_WIDTH; ++x) {
+            black += px(x, y) == HICHI_BLACK;
+        }
+    }
+    CHECK(black > 0);
+    for (int y = 0; y < 100; ++y) {
+        CHECK(row_is(y, HICHI_WHITE));
+    }
+    CHECK(row_is(273, HICHI_BLACK));
+}
+
 static bool strip_has_black(void)
 {
     for (int y = 0; y < 60; ++y) {
@@ -397,6 +418,7 @@ int main(void)
     test_six_row_month_stays_in_grid();
     test_six_row_labels_clear_number();
     test_variants_render();
+    test_clock_not_set_screen();
     if (check_failures != 0) {
         fprintf(stderr, "test_station_screen: %d check(s) failed\n", check_failures);
         return 1;

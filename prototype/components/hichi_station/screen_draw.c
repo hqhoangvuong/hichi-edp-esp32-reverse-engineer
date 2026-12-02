@@ -154,3 +154,21 @@ void station_screen_draw(const station_screen_t *s, uint8_t frame[HICHI_GFX_FRAM
     draw_grid(&g, s);
     draw_bar(&g, s);
 }
+
+void station_clock_not_set_draw(const station_power_t *power, uint8_t frame[HICHI_GFX_FRAME_BYTES])
+{
+    hichi_gfx_t g;
+    hichi_gfx_init(&g, frame);
+    hichi_gfx_clear(&g, HICHI_WHITE);
+    const char *title, *line1, *line2;
+    station_clock_not_set_texts(&title, &line1, &line2);
+    const int centre = HICHI_GFX_WIDTH / 2;
+    hichi_gfx_text_aligned(&g, centre, 145, &hichi_font_sans_bold_20, title, HICHI_BLACK,
+                           HICHI_ALIGN_CENTER);
+    hichi_gfx_text_aligned(&g, centre, 172, &hichi_font_sans_12, line1, HICHI_BLACK,
+                           HICHI_ALIGN_CENTER);
+    hichi_gfx_text_aligned(&g, centre, 190, &hichi_font_sans_12, line2, HICHI_BLACK,
+                           HICHI_ALIGN_CENTER);
+    hichi_gfx_fill_rect(&g, 0, BAR_TOP, HICHI_GFX_WIDTH, HICHI_GFX_HEIGHT - BAR_TOP, HICHI_BLACK);
+    station_battery_draw(&g, RIGHT - 18, 282, power, HICHI_WHITE);
+}

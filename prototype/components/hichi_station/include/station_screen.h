@@ -83,6 +83,13 @@ typedef struct {
 // Draws the whole 400 x 300 frame.
 void station_screen_draw(const station_screen_t *s, uint8_t frame[HICHI_GFX_FRAME_BYTES]);
 
+// "Clock not set" notice and its two detail lines.
+void station_clock_not_set_texts(const char **title, const char **line1, const char **line2);
+// Full-screen notice shown instead of the calendar while the time is unknown:
+// title centred in bold 20 px on y 120..150, detail lines below, power icon in
+// the bottom bar. No date anywhere.
+void station_clock_not_set_draw(const station_power_t *power, uint8_t frame[HICHI_GFX_FRAME_BYTES]);
+
 #ifdef __cplusplus
 }
 #endif

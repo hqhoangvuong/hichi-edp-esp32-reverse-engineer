@@ -79,5 +79,19 @@ int main(int argc, char **argv)
     s.today = (station_date_t){2027, 2, 3};
     failed |= render(dir, "station_four_rows.bin", &s);
 
+    station_power_t power = {.external = true};
+    station_clock_not_set_draw(&power, frame);
+    char path[512];
+    snprintf(path, sizeof(path), "%s/station_clock_not_set.bin", dir);
+    FILE *out = fopen(path, "wb");
+    if (out == NULL || fwrite(frame, 1, sizeof(frame), out) != sizeof(frame)) {
+        perror(path);
+        failed = 1;
+    } else {
+        printf("wrote %s\n", path);
+    }
+    if (out != NULL) {
+        fclose(out);
+    }
     return failed;
 }

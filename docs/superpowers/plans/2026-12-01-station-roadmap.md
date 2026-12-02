@@ -19,15 +19,15 @@ Detailed plan: `docs/superpowers/plans/2026-12-01-station-1-calendar-screen.md`
 
 ## Plan 2: Time, Wi-Fi and weather (USB power)
 
-- [ ] 1. Git-ignored local settings file for Wi-Fi and city
-- [ ] 2. Schedule logic: on-the-hour wakes, 23:00–06:00 pause, evening "tomorrow" update, daily time sync
-- [ ] 3. Open-Meteo request and response parsing; weather codes to the 7 icons (tested with recorded replies)
-- [ ] 4. Weather memory across deep sleep; stale after 2 hours
-- [ ] 5. Wi-Fi connect: fast reconnect, time limit, radio off afterwards
-- [ ] 6. HTTPS download with size limit and timeout
-- [ ] 7. Internet time and the "Clock not set" screen
-- [ ] 8. Hourly cycle: time, weather, draw, refresh, deep sleep
-- [ ] 9. One-day run on the Hichi **[approval]**
+- [x] 1. Git-ignored local settings file for Wi-Fi and city
+- [x] 2. Schedule logic: on-the-hour wakes, 23:00–06:00 pause, evening "tomorrow" update, daily time sync
+- [x] 3. Open-Meteo request and response parsing; weather codes to the 7 icons (tested with recorded replies)
+- [x] 4. Weather memory across deep sleep; stale after 2 hours
+- [x] 5. Wi-Fi connect: fast reconnect, time limit, radio off afterwards
+- [x] 6. HTTPS download with size limit and timeout
+- [x] 7. Internet time and the "Clock not set" screen
+- [x] 8. Hourly cycle: time, weather, draw, refresh, deep sleep
+- [ ] 9. One-day run on the Hichi **[approval]** — ran in part 2026-12-02; the rest skipped by owner decision (see `prototype/station/README.md`)
 
 ## Plan 3: AHT20 and DS3231 (needs the button on GPIO2)
 

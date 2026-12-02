@@ -11,7 +11,7 @@ STATION_APP := ../station/main
 CFLAGS ?= -std=c11 -O1 -g -Wall -Wextra -Werror -Wshadow -Wconversion -Wno-sign-conversion \
           -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 CPPFLAGS += -I$(DISPLAY)/include -I$(DISPLAY) -I$(GFX)/include -I$(GFX)/fonts -I$(DEMO) \
-            -I$(STATION)/include -I$(STATION) -I$(STATION_APP)
+            -I$(STATION)/include -I$(STATION) -I$(STATION)/third_party/jsmn -I$(STATION_APP)
 BUILD := build
 
 PANEL_SRCS := test_panel.c mock_bus.c $(DISPLAY)/epd_panel.c $(DISPLAY)/frame_update.c
@@ -21,7 +21,8 @@ GFX_CORE := $(GFX)/gfx.c $(GFX)/text.c $(wildcard $(GFX)/fonts/*.c)
 GFX_LIB := $(GFX_CORE) $(DEMO)/demo_screen.c
 # prototype/components/hichi_station plus the sample model shared with the station app.
 STATION_LIB := $(wildcard $(STATION)/*.c) $(wildcard $(STATION_APP)/station_sample.c) $(GFX_CORE)
-STATION_TESTS := test_station_date test_station_events test_station_icons test_station_screen
+STATION_TESTS := test_station_date test_station_events test_station_icons test_station_screen \
+                 test_station_schedule test_station_forecast
 HEADERS := $(wildcard *.h $(DISPLAY)/include/*.h $(DISPLAY)/*.h $(GFX)/include/*.h \
                       $(GFX)/fonts/*.h $(DEMO)/*.h $(STATION)/include/*.h $(STATION)/*.h \
                       $(STATION_APP)/*.h)

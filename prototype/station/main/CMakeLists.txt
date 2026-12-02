@@ -1,3 +1,5 @@
-idf_component_register(SRCS "station_main.c" "button_probe.c" "station_sample.c"
+idf_component_register(SRCS "station_main.c" "station_sample.c" "wifi_link.c" "weather_fetch.c"
+                            "time_sync.c"
                        INCLUDE_DIRS "."
-                       PRIV_REQUIRES hichi_display hichi_gfx hichi_station esp_driver_gpio esp_timer)
+                       PRIV_REQUIRES hichi_display hichi_gfx hichi_station esp_timer esp_wifi
+                                     esp_netif esp_event esp_http_client esp-tls mbedtls)
