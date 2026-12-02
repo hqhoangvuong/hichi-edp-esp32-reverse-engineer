@@ -39,6 +39,7 @@
 - Password field: empty keeps the saved password if the network name is unchanged; a changed name needs a password or the "no password" box.
 - The page has no login of its own: the random WPA2 password is the gate, and the network exists for at most 10 minutes. At most two phones.
 - Cities are from Open-Meteo's geocoder (2026-12-02), in the table of Task 1.
+- After the review (2026-12-03): the page shows the place empty when it is the city's name, so that changing the city changes the name; an error page shows the fields exactly as typed; the panel's 0–40 °C limit uses the sensor's own reading, not the corrected one, so that a mistyped offset cannot freeze the screen (this replaces Plan 3's "applied to the display and the gate").
 
 ## Review Focus
 
@@ -258,7 +259,7 @@ void button_wake_arm(void);  // wait up to 10 s for a release, then enable the G
 - [ ] **Step 2: First boot:** Expected `settings: none`, the setup screen with a network, password and address, `setup: access point up`. Check the log for the owner's Wi-Fi name and password, the access-point password and MAC addresses: none may appear.
 - [ ] **Step 3: Button:** press briefly: the screen updates and the log says `wake: cause=button`. Hold 3 s: setup. Hold it for 15 s: one wake, then setup, no loop. Press it during the night window.
 - [ ] **Step 4: Owner, phone:** join the network; the page opens by itself or at `http://192.168.4.1`. Save real settings with two birthdays. Expected: `Saved`, a restart, then Wi-Fi, time, weather and the calendar with the birthdays.
-- [ ] **Step 5: Owner, errors:** a birthday `31/04 X` shows its line; a wrong Wi-Fi password saves and the calendar still comes from the DS3231; a long press reopens setup with the other values kept.
+- [ ] **Step 5: Owner, errors:** a bad line `31/04 X` above existing birthdays shows its line and all lines are still in the box; change only the city and check the place name on the calendar; open the page with two phones; hold the button for exactly 3 seconds and for 4; a wrong Wi-Fi password saves and the calendar still comes from the DS3231; a long press reopens setup with the other values kept.
 - [ ] **Step 6: Persistence:** unplug for a minute; settings survive. Check `NVS entries free` before and after.
 - [ ] **Step 7: Timeout:** open setup and wait 10 minutes: `setup: timeout`, the calendar returns, no reopening.
 - [ ] **Step 8: Record** results with evidence labels, including what the owner skipped; tick roadmap Plan 4 item 7. Commit "Record the phone setup hardware run".

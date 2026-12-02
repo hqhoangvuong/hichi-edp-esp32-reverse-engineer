@@ -19,16 +19,11 @@ typedef struct {
     size_t len;
     char *error;
     size_t error_size;
-    bool failed;
 } form_t;
 
-// Keeps the first message.
-static bool fail(form_t *f, const char *message)
+static bool fail(const form_t *f, const char *message)
 {
-    if (!f->failed) {
-        snprintf(f->error, f->error_size, "%s", message);
-        f->failed = true;
-    }
+    snprintf(f->error, f->error_size, "%s", message);
     return false;
 }
 
@@ -104,7 +99,7 @@ static int parse_number(const char *text, size_t len, size_t max_digits)
     return value;
 }
 
-static bool parse_hours(form_t *f, station_settings_t *s)
+static bool parse_hours(const form_t *f, station_settings_t *s)
 {
     char start[8], end[8];
     if (find(f, "start", start, sizeof(start)) != VALUE_OK ||
@@ -121,7 +116,7 @@ static bool parse_hours(form_t *f, station_settings_t *s)
 }
 
 // Degrees with at most one decimal, e.g. "-1.2".
-static bool parse_offset(form_t *f, station_settings_t *s)
+static bool parse_offset(const form_t *f, station_settings_t *s)
 {
     char text[16];
     const value_t v = find(f, "offset", text, sizeof(text));
@@ -149,7 +144,7 @@ static bool parse_offset(form_t *f, station_settings_t *s)
     return true;
 }
 
-static bool parse_place(form_t *f, station_settings_t *s)
+static bool parse_place(const form_t *f, station_settings_t *s)
 {
     char city[16], place[sizeof(s->place)];
     if (find(f, "city", city, sizeof(city)) != VALUE_OK) {
@@ -183,7 +178,7 @@ static bool parse_place(form_t *f, station_settings_t *s)
     return true;
 }
 
-static bool parse_wifi(form_t *f, station_settings_t *s)
+static bool parse_wifi(const form_t *f, station_settings_t *s)
 {
     char ssid[sizeof(s->ssid)], password[sizeof(s->password)], open[4];
     const value_t name = find(f, "ssid", ssid, sizeof(ssid));
@@ -193,8 +188,6 @@ static bool parse_wifi(form_t *f, station_settings_t *s)
     if (name == VALUE_MISSING || ssid[0] == '\0') {
         return fail(f, "Enter the network name.");
     }
-    const bool same_name = strcmp(s->ssid, ssid) == 0;
-    snprintf(s->ssid, sizeof(s->ssid), "%s", ssid);
     const value_t secret = find(f, "password", password, sizeof(password));
     if (secret == VALUE_BAD) {
         return fail(f, "Password: 8 to 63 characters.");
@@ -205,9 +198,10 @@ static bool parse_wifi(form_t *f, station_settings_t *s)
         s->password[0] = '\0';
     } else if (!empty) {
         snprintf(s->password, sizeof(s->password), "%s", password);
-    } else if (!same_name) {
+    } else if (strcmp(s->ssid, ssid) != 0) {
         return fail(f, "Enter the password, or tick the box for no password.");
     }
+    snprintf(s->ssid, sizeof(s->ssid), "%s", ssid);
     return true;
 }
 
@@ -256,7 +250,7 @@ static bool parse_birthday(const char *line, size_t len, station_birthday_t *b)
     return true;
 }
 
-static bool parse_birthdays(form_t *f, station_settings_t *s)
+static bool parse_birthdays(const form_t *f, station_settings_t *s)
 {
     char text[BIRTHDAYS_TEXT_MAX];
     const value_t v = find(f, "birthdays", text, sizeof(text));
@@ -313,29 +307,95 @@ static void parse_holidays(const form_t *f, station_settings_t *s)
 }
 
 bool station_setup_form_apply(const char *body, size_t len, const station_settings_t *current,
-                              station_settings_t *out, station_settings_t *draft, char *error,
-                              size_t error_size)
+                              station_settings_t *out, char *error, size_t error_size)
 {
-    form_t f = {body, len, error, error_size, false};
+    const form_t f = {body, len, error, error_size};
     station_settings_t s = *current;
-    parse_wifi(&f, &s);
-    parse_place(&f, &s);
-    parse_hours(&f, &s);
-    parse_offset(&f, &s);
-    parse_birthdays(&f, &s);
-    parse_holidays(&f, &s);
-    if (!f.failed) {
-        const char *const message = station_settings_check(&s);
-        if (message != NULL) {
-            fail(&f, message);
-        }
-    }
-    if (f.failed) {
-        if (draft != NULL) {
-            *draft = s;
-        }
+    if (!parse_wifi(&f, &s) || !parse_place(&f, &s) || !parse_hours(&f, &s) ||
+        !parse_offset(&f, &s) || !parse_birthdays(&f, &s)) {
         return false;
+    }
+    parse_holidays(&f, &s);
+    const char *const message = station_settings_check(&s);
+    if (message != NULL) {
+        return fail(&f, message);
     }
     *out = s;
     return true;
+}
+
+// ---- the fields as text ----
+
+static void typed(const form_t *f, const char *key, char *out, size_t size)
+{
+    if (find(f, key, out, size) != VALUE_OK) {
+        out[0] = '\0';
+    }
+}
+
+void station_setup_values_from_form(const char *body, size_t len, station_setup_values_t *out)
+{
+    const form_t f = {body, len, NULL, 0};
+    station_settings_t holidays = {0};
+    memset(out, 0, sizeof(*out));
+    typed(&f, "ssid", out->ssid, sizeof(out->ssid));
+    typed(&f, "place", out->place, sizeof(out->place));
+    typed(&f, "lat", out->latitude, sizeof(out->latitude));
+    typed(&f, "lon", out->longitude, sizeof(out->longitude));
+    typed(&f, "start", out->start, sizeof(out->start));
+    typed(&f, "end", out->end, sizeof(out->end));
+    typed(&f, "offset", out->offset, sizeof(out->offset));
+    typed(&f, "city", out->city, sizeof(out->city));
+    typed(&f, "birthdays", out->birthdays, sizeof(out->birthdays));
+    char open[4];
+    out->open = find(&f, "open", open, sizeof(open)) == VALUE_OK;
+    parse_holidays(&f, &holidays);
+    out->holiday_mask = holidays.holiday_mask;
+}
+
+void station_setup_values_from_settings(const station_settings_t *s, station_setup_values_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    size_t count = 0;
+    const station_city_t *cities = station_cities(&count);
+    size_t city = count;  // custom
+    for (size_t i = 0; i < count; ++i) {
+        if (strcmp(cities[i].latitude, s->latitude) == 0 &&
+            strcmp(cities[i].longitude, s->longitude) == 0) {
+            city = i;
+            break;
+        }
+    }
+    snprintf(out->ssid, sizeof(out->ssid), "%s", s->ssid);
+    if (city == count) {
+        snprintf(out->city, sizeof(out->city), "custom");
+    } else {
+        snprintf(out->city, sizeof(out->city), "%u", (unsigned)city);
+    }
+    if (city == count || strcmp(s->place, cities[city].name) != 0) {
+        snprintf(out->place, sizeof(out->place), "%s", s->place);
+    }
+    snprintf(out->latitude, sizeof(out->latitude), "%s", s->latitude);
+    snprintf(out->longitude, sizeof(out->longitude), "%s", s->longitude);
+    snprintf(out->start, sizeof(out->start), "%u", s->start_hour);
+    snprintf(out->end, sizeof(out->end), "%u", s->end_hour);
+    const int magnitude = s->temp_offset_c10 < 0 ? -s->temp_offset_c10 : s->temp_offset_c10;
+    snprintf(out->offset, sizeof(out->offset), "%s%d.%d", s->temp_offset_c10 < 0 ? "-" : "",
+             magnitude / 10, magnitude % 10);
+    out->holiday_mask = s->holiday_mask;
+    size_t n = 0;
+    for (int i = 0; i < s->birthday_count; ++i) {
+        const station_birthday_t *b = &s->birthdays[i];
+        char line[64];
+        if (b->year != 0) {
+            snprintf(line, sizeof(line), "%02u/%02u/%u %s\n", b->day, b->month, b->year, b->name);
+        } else {
+            snprintf(line, sizeof(line), "%02u/%02u %s\n", b->day, b->month, b->name);
+        }
+        const size_t len = strlen(line);
+        if (n + len < sizeof(out->birthdays)) {
+            memcpy(out->birthdays + n, line, len + 1);
+            n += len;
+        }
+    }
 }

@@ -36,6 +36,10 @@ uint8_t station_sht3x_crc(const uint8_t *data, size_t len);
 station_sht3x_status_t station_sht3x_read(const station_i2c_t *bus, int16_t offset_c10,
                                           station_indoor_t *out);
 
+// The sensor's own reading in tenths of a degree, without the display offset:
+// what the panel's temperature limit looks at.
+int16_t station_indoor_sensor_c10(const station_indoor_t *in, int16_t offset_c10);
+
 #ifdef __cplusplus
 }
 #endif

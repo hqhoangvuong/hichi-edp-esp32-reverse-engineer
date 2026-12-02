@@ -12,10 +12,13 @@ int check_failures;
 
 static char page[STATION_PAGE_MAX + 1];
 
+static station_setup_values_t values;
+
 static const char *render(const station_settings_t *s, const char *error)
 {
+    station_setup_values_from_settings(s, &values);
     memset(page, 0, sizeof(page));
-    const size_t len = station_setup_page_render(s, error, page, sizeof(page));
+    const size_t len = station_setup_page_render(&values, error, page, sizeof(page));
     CHECK(len > 0);
     CHECK_EQ_INT(strlen(page), len);
     return page;
@@ -143,7 +146,7 @@ static void expect_round_trip(const station_settings_t *s)
     post_page(render(s, NULL), body, sizeof(body));
     station_settings_t back;
     char error[96] = "";
-    const bool ok = station_setup_form_apply(body, strlen(body), s, &back, NULL, error, sizeof(error));
+    const bool ok = station_setup_form_apply(body, strlen(body), s, &back, error, sizeof(error));
     if (!ok) {
         fprintf(stderr, "form refused its own page: %s\n", error);
     }
@@ -204,6 +207,28 @@ static void test_error_shown(void)
     CHECK(strstr(page, "Enter the network name.") != NULL);
 }
 
+// A mistake: everything typed is on the page again, except the password.
+static void test_error_page_keeps_typed(void)
+{
+    const char *const body =
+        "ssid=New+%22net%22&password=S3cretTyped&city=3&place=P&start=8&end=20&offset=x&open=1&h2=1"
+        "&birthdays=31%2F04+X%0A14%2F12+Mom%0A%3Cb%3E";
+    station_setup_values_from_form(body, strlen(body), &values);
+    memset(page, 0, sizeof(page));
+    CHECK(station_setup_page_render(&values, "Birthdays, line 1", page, sizeof(page)) > 0);
+    CHECK(strstr(page, "S3cretTyped") == NULL);
+    CHECK(strstr(page, "type it again") != NULL);
+    CHECK(strstr(page, "name=\"open\" value=\"1\" checked") != NULL);
+    CHECK(strstr(page, "name=\"h2\" value=\"1\" checked") != NULL);
+    CHECK(strstr(page, "name=\"h0\" value=\"1\" checked") == NULL);
+    CHECK(strstr(page, "31/04 X\n14/12 Mom\n&lt;b&gt;") != NULL);
+    CHECK(strstr(page, "value=\"x\"") != NULL);  // the bad offset, as typed
+    CHECK(strstr(page, "New &quot;net&quot;") != NULL);
+    station_settings_t s = sample();
+    render(&s, NULL);
+    CHECK(strstr(page, "type it again") == NULL);
+}
+
 static void test_page_is_self_contained(void)
 {
     const station_settings_t s = sample();
@@ -247,12 +272,13 @@ static void test_fits(void)
     memset(s.place, '"', 23);
     s.place[23] = '\0';
     CHECK(station_settings_check(&s) == NULL);
-    const size_t len = station_setup_page_render(&s, "x", page, sizeof(page));
+    station_setup_values_from_settings(&s, &values);
+    const size_t len = station_setup_page_render(&values, "x", page, sizeof(page));
     CHECK(len > 0 && len < STATION_PAGE_MAX);
     char *small = malloc(len);
-    CHECK(station_setup_page_render(&s, "x", small, len) == 0);
+    CHECK(station_setup_page_render(&values, "x", small, len) == 0);
     free(small);
-    CHECK(station_setup_page_render(&s, "x", page, 0) == 0);
+    CHECK(station_setup_page_render(&values, "x", page, 0) == 0);
     expect_round_trip(&s);
 }
 
@@ -271,6 +297,7 @@ int main(void)
     test_no_password();
     test_escapes();
     test_error_shown();
+    test_error_page_keeps_typed();
     test_page_is_self_contained();
     test_lists();
     test_fits();

@@ -28,7 +28,7 @@ static bool apply(const char *body, station_settings_t *out, char error[96])
     const station_settings_t current = current_settings();
     memset(out, 0xa5, sizeof(*out));
     error[0] = '\0';
-    return station_setup_form_apply(body, strlen(body), &current, out, NULL, error, 96);
+    return station_setup_form_apply(body, strlen(body), &current, out, error, 96);
 }
 
 static void expect_error(const char *body, const char *expected, int line)
@@ -267,33 +267,82 @@ static void test_rejects(void)
     expect_error("=x&ssid", NULL, __LINE__);
 }
 
-// After a mistake the page can show what was typed, so it is not typed again.
-static void test_draft_keeps_entries(void)
+// After a mistake the page shows exactly what was typed, also what was wrong.
+static void test_values_from_form(void)
 {
-    const station_settings_t current = current_settings();
-    station_settings_t out, draft;
-    char error[96] = "";
+    static station_setup_values_t v;
     const char *const body =
-        "ssid=New+net&password=newpassword&city=3&place=Home&start=8&end=20&offset=1.5&h2=1"
-        "&birthdays=14%2F12+Mom%0A31%2F04+X%0A1%2F1+Later";
-    CHECK(!station_setup_form_apply(body, strlen(body), &current, &out, &draft, error, sizeof(error)));
-    CHECK(strstr(error, "line 2") != NULL);
-    CHECK_STR(draft.ssid, "New net");
-    CHECK_STR(draft.place, "Home");
-    CHECK_STR(draft.latitude, "20.8648");
-    CHECK_EQ_INT(draft.start_hour, 8);
-    CHECK_EQ_INT(draft.end_hour, 20);
-    CHECK_EQ_INT(draft.temp_offset_c10, 15);
-    CHECK_EQ_INT(draft.holiday_mask, 1u << 2);
-    CHECK_EQ_INT(draft.birthday_count, 1);
-    CHECK_STR(draft.birthdays[0].name, "Mom");
+        "ssid=New+net&password=newpassword&city=3&place=A+very+long+place+name+indeed&lat=1&lon=2"
+        "&start=99&end=x&offset=1%2C5&open=1&h2=1&h14=1"
+        "&birthdays=31%2F04+X%0D%0A14%2F12+Mom%0D%0Arubbish%0A1%2F1+Later";
+    station_setup_values_from_form(body, strlen(body), &v);
+    CHECK_STR(v.ssid, "New net");
+    CHECK_STR(v.place, "A very long place name indeed");
+    CHECK_STR(v.latitude, "1");
+    CHECK_STR(v.longitude, "2");
+    CHECK_STR(v.start, "99");
+    CHECK_STR(v.end, "x");
+    CHECK_STR(v.offset, "1,5");
+    CHECK_STR(v.city, "3");
+    CHECK(v.open);
+    CHECK_EQ_INT(v.holiday_mask, 1u << 2 | 1u << 14);
+    CHECK_STR(v.birthdays, "31/04 X\r\n14/12 Mom\r\nrubbish\n1/1 Later");
+}
 
-    // The first mistake is the one reported, later ones do not hide it.
-    const char *const two = "ssid=New&password=&city=99&start=x&end=8&offset=x&birthdays=bad";
-    CHECK(!station_setup_form_apply(two, strlen(two), &current, &out, &draft, error, sizeof(error)));
-    CHECK(strstr(error, "password") != NULL);
-    CHECK_STR(draft.ssid, "New");
-    CHECK_EQ_INT(draft.start_hour, 6);  // a mistake leaves the field as it was
+static void test_values_of_a_bad_form(void)
+{
+    static station_setup_values_t v;
+    station_setup_values_from_form("ssid=%zz&birthdays=%00", 22, &v);
+    CHECK_STR(v.ssid, "");
+    CHECK_STR(v.birthdays, "");
+    CHECK(!v.open);
+    station_setup_values_from_form("", 0, &v);
+    CHECK_STR(v.ssid, "");
+    CHECK_EQ_INT(v.holiday_mask, 0);
+}
+
+static void test_values_from_settings(void)
+{
+    static station_setup_values_t v;
+    station_settings_t s = current_settings();  // Hanoi by its coordinates
+    station_setup_values_from_settings(&s, &v);
+    CHECK_STR(v.ssid, "Old net");
+    CHECK_STR(v.city, "0");
+    CHECK_STR(v.place, "");  // the city's name is the default, so it is left out
+    CHECK_STR(v.start, "6");
+    CHECK_STR(v.end, "23");
+    CHECK_STR(v.offset, "0.0");
+    CHECK_EQ_INT(v.holiday_mask, STATION_HOLIDAYS_ALL);
+    CHECK_STR(v.birthdays, "");
+    CHECK(!v.open);
+    snprintf(s.place, sizeof(s.place), "Home");
+    s.temp_offset_c10 = -5;
+    s.birthday_count = 2;
+    s.birthdays[0] = (station_birthday_t){"Mom", 12, 14, 0};
+    s.birthdays[1] = (station_birthday_t){"An", 2, 29, 1960};
+    station_setup_values_from_settings(&s, &v);
+    CHECK_STR(v.place, "Home");
+    CHECK_STR(v.offset, "-0.5");
+    CHECK_STR(v.birthdays, "14/12 Mom\n29/02/1960 An\n");
+    snprintf(s.latitude, sizeof(s.latitude), "1.5");
+    station_setup_values_from_settings(&s, &v);
+    CHECK_STR(v.city, "custom");
+}
+
+// Another city, with the place field left as the page offers it.
+static void test_city_change_renames_place(void)
+{
+    static station_setup_values_t v;
+    station_settings_t current = current_settings();
+    station_setup_values_from_settings(&current, &v);
+    char body[256], error[96];
+    snprintf(body, sizeof(body), "ssid=Old+net&password=&city=2&place=%s&lat=%s&lon=%s&start=6&end=23"
+                                 "&offset=0&birthdays=",
+             v.place, v.latitude, v.longitude);
+    station_settings_t s;
+    CHECK(station_setup_form_apply(body, strlen(body), &current, &s, error, sizeof(error)));
+    CHECK_STR(s.place, "Da Nang");
+    CHECK_STR(s.latitude, "16.0678");
 }
 
 static void test_repeated_key(void)
@@ -328,7 +377,10 @@ int main(void)
     test_hours();
     test_city();
     test_rejects();
-    test_draft_keeps_entries();
+    test_values_from_form();
+    test_values_of_a_bad_form();
+    test_values_from_settings();
+    test_city_change_renames_place();
     test_repeated_key();
     test_unknown_keys_ignored();
     if (check_failures != 0) {

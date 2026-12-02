@@ -117,7 +117,9 @@ int main(int argc, char **argv)
     settings.birthday_count = 2;
     settings.birthdays[0] = (station_birthday_t){"Mom", 12, 14, 0};
     settings.birthdays[1] = (station_birthday_t){"An", 12, 28, 1990};
-    const size_t length = station_setup_page_render(&settings, "Enter the password, or tick the box for no password.",
+    static station_setup_values_t values;
+    station_setup_values_from_settings(&settings, &values);
+    const size_t length = station_setup_page_render(&values, "Enter the password, or tick the box for no password.",
                                                     page, sizeof(page));
     snprintf(path, sizeof(path), "%s/setup_page.html", dir);
     out = fopen(path, "wb");

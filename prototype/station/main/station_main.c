@@ -4,7 +4,7 @@
 // to the DS3231) -> Open-Meteo -> radio off ->
 // draw (calendar, or "Clock not set" without a valid clock) -> panel update ->
 // deep sleep. The forecast and the last sync time survive deep sleep in RTC
-// memory. Settings: idf.py menuconfig -> "Station settings".
+// memory. The settings come from NVS and are set from a phone (setup_portal.c).
 
 #include <stdint.h>
 #include <string.h>
@@ -259,14 +259,18 @@ static void go_online(const station_i2c_t *bus, station_rtc_status_t rtc, bool s
     wifi_link_down();
 }
 
-static void update_display(const station_indoor_t *indoor)
+// True when the frame is on the panel.
+static bool update_display(const station_indoor_t *indoor)
 {
     hichi_display_outcome_t outcome = HICHI_DISPLAY_UNCHANGED;
     const int64_t start = esp_timer_get_time();
-    // The panel is rated 0..40 C; the driver defers outside that (spec 5.4).
+    // The panel is rated 0..40 C; the driver defers outside that (spec 5.4). The
+    // display offset is cosmetic, so the limit looks at the sensor's own reading:
+    // a mistyped offset must not freeze the screen.
     const hichi_display_options_t options = {
         .temperature_known = indoor->available,
-        .temperature_c = (float)indoor->temp_c10 / 10.0f,
+        .temperature_c =
+            (float)station_indoor_sensor_c10(indoor, s_settings.temp_offset_c10) / 10.0f,
     };
     const esp_err_t err = hichi_display_update(s_frame, sizeof(s_frame), &options, &outcome);
     const long long ms = (esp_timer_get_time() - start) / 1000;
@@ -275,6 +279,7 @@ static void update_display(const station_indoor_t *indoor)
     } else {
         ESP_LOGE(TAG, "display: failed (%s)", esp_err_to_name(err));
     }
+    return err == ESP_OK && outcome != HICHI_DISPLAY_DEFERRED_TEMPERATURE;
 }
 
 static void sleep_for(int64_t seconds)
@@ -301,8 +306,13 @@ static void run_setup(const station_indoor_t *indoor)
     station_setup_credentials(random, ssid, password);
     memset(random, 0, sizeof(random));
     station_setup_screen_draw(ssid, password, "http://192.168.4.1", &power, s_frame);
-    update_display(indoor);
     s_setup_offered = true;
+    if (!update_display(indoor)) {
+        // Nobody could read the password of a network that would be open now.
+        ESP_LOGE(TAG, "setup: the screen could not be shown, not opening the network");
+        memset(password, 0, sizeof(password));
+        return;
+    }
     const esp_err_t err = setup_portal_run(ssid, password, &s_settings, SETUP_TIMEOUT_S);
     memset(password, 0, sizeof(password));
     if (err == ESP_OK) {

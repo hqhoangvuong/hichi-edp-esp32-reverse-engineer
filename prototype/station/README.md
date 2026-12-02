@@ -5,7 +5,7 @@ This ESP-IDF 6.1 app is the weather and calendar firmware (design: [`docs/superp
 1. It wakes on the hour during the active hours (default 06:00–23:00, Vietnam time, UTC+7).
 2. It reads the SHT3x (before Wi-Fi warms the board) and the DS3231, and sets its clock from the DS3231. If the sleep timer woke it a little early (up to 5 minutes), it waits for the hour with the radio off.
 3. It joins Wi-Fi (trying the last access point's channel first), gets the internet time once a day (and writes it to the DS3231), and downloads the forecast from Open-Meteo over HTTPS. Then it switches the radio off.
-4. It draws layout A with [`hichi_station`](../components/hichi_station): today's date, the month with Vietnamese holidays, the indoor temperature and humidity, and the weather. The weather is current conditions, or tomorrow's forecast on the last update of the evening, marked "Offline" when older than 2 hours. The panel is updated with `hichi_display_update()`, which gets the SHT3x temperature and defers outside 0–40 °C.
+4. It draws layout A with [`hichi_station`](../components/hichi_station): today's date, the month with Vietnamese holidays, the indoor temperature and humidity, and the weather. The weather is current conditions, or tomorrow's forecast on the last update of the evening, marked "Offline" when older than 2 hours. The panel is updated with `hichi_display_update()`, which gets the SHT3x's own reading (without the display offset) and defers outside 0–40 °C.
 5. It deep-sleeps until the next update. Nothing wakes between the last evening update and the first morning one.
 
 The forecast and the time of the last sync survive deep sleep in RTC memory. The DS3231 holds UTC and keeps the date through resets. If it is missing, its stop flag or a bad value says its time was lost, its last write failed, or it is behind the last internet sync, its date is never used: the ESP32's own clock carries on if it was still running, and internet time is asked for at once when the DS3231 needs repair. With neither, after a reset, the clock is unknown: the screen shows "Clock not set" instead of a guessed date and tries again every 2 minutes.
@@ -31,7 +31,7 @@ Setup opens on the first boot without saved settings (once per reset), after hol
 
 1. The e-paper shows a network name, a random password and an address. The network is WPA2, on channel 6, for at most two phones, and closes after 10 minutes.
 2. Join it; the page opens by itself on most phones, otherwise open `http://192.168.4.1`. The page is plain HTML and asks for Wi-Fi, city or coordinates, place name, hours, temperature offset, holidays and birthdays (one per line, `14/12 Name` or `14/12/1960 Name`, up to 30).
-3. After "Saved. The station restarts." the station restarts with the new settings. A mistake shows the page again with what was typed (the password has to be typed again) and the reason. The saved password is never shown; leave the field empty to keep it if the network name is the same.
+3. After "Saved. The station restarts." the station restarts with the new settings. A mistake shows the page again with everything that was typed, except the password, and the reason. The saved password is never shown; leave the field empty to keep it if the network name is the same.
 
 The page has no login: the random password on the e-paper is the gate. Setup that times out returns to the normal cycle. The button wakes the station from deep sleep (GPIO2, active low); a button held at sleep time is left out of the wake sources for that sleep.
 

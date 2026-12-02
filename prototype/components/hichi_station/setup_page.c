@@ -74,55 +74,35 @@ static void text_field(page_t *p, const char *label, const char *name, const cha
     putf(p, "\" %s></label>\n", attributes);
 }
 
-static void city_field(page_t *p, const station_settings_t *s)
+static void city_field(page_t *p, const station_setup_values_t *v)
 {
     size_t count = 0;
     const station_city_t *cities = station_cities(&count);
-    size_t selected = count;  // custom
-    for (size_t i = 0; i < count; ++i) {
-        if (strcmp(cities[i].latitude, s->latitude) == 0 &&
-            strcmp(cities[i].longitude, s->longitude) == 0) {
-            selected = i;
-            break;
-        }
-    }
+    bool any = false;
     put(p, "<label>City<select name=\"city\">\n");
     for (size_t i = 0; i < count; ++i) {
-        putf(p, "<option value=\"%u\"%s>", (unsigned)i, i == selected ? " selected" : "");
+        char index[16];
+        snprintf(index, sizeof(index), "%u", (unsigned)i);
+        const bool selected = strcmp(index, v->city) == 0;
+        any = any || selected;
+        putf(p, "<option value=\"%s\"%s>", index, selected ? " selected" : "");
         put_escaped(p, cities[i].name);
         put(p, "</option>\n");
     }
     putf(p, "<option value=\"custom\"%s>Custom (coordinates below)</option>\n</select></label>\n",
-         selected == count ? " selected" : "");
+         any ? "" : " selected");
 }
 
-static void holiday_fields(page_t *p, const station_settings_t *s)
+static void holiday_fields(page_t *p, const station_setup_values_t *v)
 {
     put(p, "<fieldset><legend>Holidays</legend>\n");
     for (int i = 0; i < STATION_HOLIDAY_COUNT; ++i) {
         putf(p, "<label><input type=\"checkbox\" name=\"h%d\" value=\"1\"%s> ", i,
-             (s->holiday_mask & (1u << i)) != 0 ? " checked" : "");
+             (v->holiday_mask & (1u << i)) != 0 ? " checked" : "");
         put_escaped(p, station_holiday_full_name((station_holiday_t)i));
         put(p, "</label>\n");
     }
     put(p, "</fieldset>\n");
-}
-
-static void birthday_field(page_t *p, const station_settings_t *s)
-{
-    put(p, "<label>Birthdays, one per line (14/12 Name or 14/12/1960 Name)"
-           "<textarea name=\"birthdays\" rows=\"6\">");
-    for (int i = 0; i < s->birthday_count; ++i) {
-        const station_birthday_t *b = &s->birthdays[i];
-        putf(p, "%02u/%02u", b->day, b->month);
-        if (b->year != 0) {
-            putf(p, "/%u", b->year);
-        }
-        put(p, " ");
-        put_escaped(p, b->name);
-        put(p, "\n");
-    }
-    put(p, "</textarea></label>\n");
 }
 
 static void head(page_t *p)
@@ -139,7 +119,7 @@ static void head(page_t *p)
            "</style></head><body>\n");
 }
 
-size_t station_setup_page_render(const station_settings_t *s, const char *error, char *out,
+size_t station_setup_page_render(const station_setup_values_t *v, const char *error, char *out,
                                  size_t size)
 {
     page_t p = {out, size, 0, true};
@@ -151,26 +131,27 @@ size_t station_setup_page_render(const station_settings_t *s, const char *error,
         put(&p, "</p>\n");
     }
     put(&p, "<form method=\"post\" action=\"/save\">\n");
-    text_field(&p, "Wi-Fi network (2.4 GHz)", "ssid", s->ssid, "maxlength=\"32\" required");
-    text_field(&p, "Wi-Fi password (empty: keep the saved one)", "password", "",
-               "type=\"password\" maxlength=\"63\" autocomplete=\"off\"");
-    put(&p, "<label><input type=\"checkbox\" name=\"open\" value=\"1\"> This network has no "
-            "password</label>\n");
-    city_field(&p, s);
-    text_field(&p, "Place name on the screen", "place", s->place, "maxlength=\"23\"");
-    text_field(&p, "Latitude", "lat", s->latitude, "maxlength=\"11\"");
-    text_field(&p, "Longitude", "lon", s->longitude, "maxlength=\"11\"");
-    char number[16];
-    snprintf(number, sizeof(number), "%u", s->start_hour);
-    text_field(&p, "First update of the day (hour)", "start", number, "type=\"number\" min=\"0\" max=\"22\"");
-    snprintf(number, sizeof(number), "%u", s->end_hour);
-    text_field(&p, "Last update of the day (hour)", "end", number, "type=\"number\" min=\"1\" max=\"23\"");
-    const int magnitude = s->temp_offset_c10 < 0 ? -s->temp_offset_c10 : s->temp_offset_c10;
-    snprintf(number, sizeof(number), "%s%d.%d", s->temp_offset_c10 < 0 ? "-" : "", magnitude / 10,
-             magnitude % 10);
-    text_field(&p, "Indoor temperature offset (degrees C)", "offset", number, "maxlength=\"5\"");
-    holiday_fields(&p, s);
-    birthday_field(&p, s);
+    text_field(&p, "Wi-Fi network (2.4 GHz)", "ssid", v->ssid, "maxlength=\"32\" required");
+    text_field(&p,
+               error != NULL ? "Wi-Fi password (type it again; empty: keep the saved one)"
+                             : "Wi-Fi password (empty: keep the saved one)",
+               "password", "", "type=\"password\" maxlength=\"63\" autocomplete=\"off\"");
+    putf(&p, "<label><input type=\"checkbox\" name=\"open\" value=\"1\"%s> This network has no "
+             "password</label>\n",
+         v->open ? " checked" : "");
+    city_field(&p, v);
+    text_field(&p, "Place name on the screen (empty: the city\'s name)", "place", v->place,
+               "maxlength=\"23\"");
+    text_field(&p, "Latitude (only for Custom)", "lat", v->latitude, "maxlength=\"11\"");
+    text_field(&p, "Longitude (only for Custom)", "lon", v->longitude, "maxlength=\"11\"");
+    text_field(&p, "First update of the day (hour)", "start", v->start, "maxlength=\"2\"");
+    text_field(&p, "Last update of the day (hour)", "end", v->end, "maxlength=\"2\"");
+    text_field(&p, "Indoor temperature offset (degrees C)", "offset", v->offset, "maxlength=\"5\"");
+    holiday_fields(&p, v);
+    put(&p, "<label>Birthdays, one per line (14/12 Name or 14/12/1960 Name)"
+            "<textarea name=\"birthdays\" rows=\"6\">");
+    put_escaped(&p, v->birthdays);
+    put(&p, "</textarea></label>\n");
     put(&p, "<button>Save</button>\n</form>\n</body></html>\n");
     return p.ok ? p.len : 0;
 }

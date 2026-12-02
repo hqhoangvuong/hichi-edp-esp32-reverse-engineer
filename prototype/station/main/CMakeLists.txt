@@ -1,4 +1,4 @@
-idf_component_register(SRCS "button_wake.c" "setup_portal.c" "station_main.c" "station_sample.c" "wifi_link.c" "weather_fetch.c"
+idf_component_register(SRCS "station_main.c" "station_sample.c" "wifi_link.c" "weather_fetch.c"
                             "time_sync.c" "station_bus.c" "settings_store.c" "setup_portal.c" "button_wake.c"
                        INCLUDE_DIRS "."
                        PRIV_REQUIRES hichi_display hichi_gfx hichi_station esp_timer esp_wifi

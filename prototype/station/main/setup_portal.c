@@ -29,6 +29,7 @@ enum {
     DNS_STACK = 4096,
     HTTP_STACK = 8192,
     RECEIVE_RETRIES = 5,
+    HTTP_SOCKETS = 5,  // with its 3 internal ones and the DNS socket within LWIP_MAX_SOCKETS
     CLOSE_WAIT_MS = 1500,  // lets the phone receive the last answer
 };
 
@@ -37,7 +38,8 @@ static const char CAPTIVE_URI[] = "http://192.168.4.1";
 // The web server handles one request at a time.
 static char s_page[STATION_PAGE_MAX];
 static char s_body[STATION_FORM_MAX + 1];
-static station_settings_t s_new, s_draft;
+static station_settings_t s_new;
+static station_setup_values_t s_values;
 static const station_settings_t *s_current;
 static SemaphoreHandle_t s_saved, s_dns_stopped;
 static volatile bool s_dns_run;
@@ -52,10 +54,9 @@ static esp_err_t send_html(httpd_req_t *req, const char *status, const char *htm
     return httpd_resp_send(req, html, (ssize_t)len);
 }
 
-static esp_err_t send_page(httpd_req_t *req, const char *status, const station_settings_t *s,
-                           const char *error)
+static esp_err_t send_page(httpd_req_t *req, const char *status, const char *error)
 {
-    const size_t len = station_setup_page_render(s, error, s_page, sizeof(s_page));
+    const size_t len = station_setup_page_render(&s_values, error, s_page, sizeof(s_page));
     if (len == 0) {
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "The page does not fit.");
     }
@@ -64,7 +65,8 @@ static esp_err_t send_page(httpd_req_t *req, const char *status, const station_s
 
 static esp_err_t get_page(httpd_req_t *req)
 {
-    return send_page(req, "200 OK", s_current, NULL);
+    station_setup_values_from_settings(s_current, &s_values);
+    return send_page(req, "200 OK", NULL);
 }
 
 // The whole body, or a negative number.
@@ -97,14 +99,15 @@ static esp_err_t post_save(httpd_req_t *req)
         return ESP_FAIL;  // closes the connection
     }
     char error[96] = "";
-    if (!station_setup_form_apply(s_body, (size_t)len, s_current, &s_new, &s_draft, error,
-                                  sizeof(error))) {
+    if (!station_setup_form_apply(s_body, (size_t)len, s_current, &s_new, error, sizeof(error))) {
+        station_setup_values_from_form(s_body, (size_t)len, &s_values);
         memset(s_body, 0, sizeof(s_body));
-        return send_page(req, "400 Bad Request", &s_draft, error);
+        return send_page(req, "400 Bad Request", error);
     }
     memset(s_body, 0, sizeof(s_body));
     if (settings_store_save(&s_new) != ESP_OK) {
-        return send_page(req, "500 Internal Server Error", &s_new,
+        station_setup_values_from_settings(&s_new, &s_values);
+        return send_page(req, "500 Internal Server Error",
                          "Saving failed. The station could not store the settings.");
     }
     const size_t page_len = station_setup_saved_render(s_page, sizeof(s_page));
@@ -127,6 +130,7 @@ static esp_err_t start_server(httpd_handle_t *server)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = HTTP_STACK;
+    config.max_open_sockets = HTTP_SOCKETS;
     config.lru_purge_enable = true;
     esp_err_t err = httpd_start(server, &config);
     if (err != ESP_OK) {
@@ -309,10 +313,14 @@ esp_err_t setup_portal_run(const char *ssid, const char *password, const station
     if (server != NULL) {
         httpd_stop(server);
     }
+    // A save that finished while the time ran out counts.
+    if (err == ESP_ERR_TIMEOUT && xSemaphoreTake(s_saved, 0) == pdTRUE) {
+        err = ESP_OK;
+    }
     stop_dns();
     stop_access_point(netif);
     memset(s_body, 0, sizeof(s_body));
     memset(&s_new, 0, sizeof(s_new));
-    memset(&s_draft, 0, sizeof(s_draft));
+    memset(&s_values, 0, sizeof(s_values));
     return err;
 }
