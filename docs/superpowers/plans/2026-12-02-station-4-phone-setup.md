@@ -218,7 +218,7 @@ esp_err_t settings_store_save(const station_settings_t *s);  // commits, then re
 - [ ] **Step 1: Write `settings_store.c`** (namespace `station`, key `cfg`, never erases). After a save log `settings: saved, N of M NVS entries free` (`nvs_get_stats`); log no setting values.
 - [ ] **Step 2: Replace every `CONFIG_STATION_*` use** in `station_main.c` with the loaded settings (hours, place, coordinates, offset, holiday mask, birthdays, Wi-Fi), pass `configured` to the "Clock not set" screen, and use 3600 s as its retry when not configured. Delete the replaced options; add `STATION_FORCE_SETUP` (bool, default n).
 - [ ] **Step 3: Build** — Expected: no compiler warnings.
-- [ ] **Step 4: Check the image has no credentials.** Before the first build of this task, a script reads the SSID and password from the owner's `sdkconfig` (never displayed) and keeps them in memory only for the check; after the build it prints whether `hichi_station.bin` contains either — Expected: `False` for both.
+- [ ] **Step 4: Check the image has no credentials.** One script reads the SSID and password from the owner's `sdkconfig` (never displayed, kept in memory only), then runs the first build of this task, then prints whether `hichi_station.bin` contains either — Expected: `False` for both.
 - [ ] **Step 5: Run the host suite;** update `README.md` (settings, first boot, what replaces `menuconfig`).
 - [ ] **Step 6: Commit** "Keep the station settings in NVS"; tick roadmap Plan 4 item 1.
 
