@@ -347,6 +347,9 @@ static void test_six_row_labels_clear_number(void)
 // After a reset with no internet the screen must not show any date.
 static void test_clock_not_set_screen(void)
 {
+    const char *title, *line1, *line2;
+    station_clock_not_set_texts(&title, &line1, &line2);
+    CHECK(strcmp(line2, "Next try in 2 minutes.") == 0);
     const station_power_t power = {.external = true};
     station_clock_not_set_draw(&power, frame);
     int black = 0;

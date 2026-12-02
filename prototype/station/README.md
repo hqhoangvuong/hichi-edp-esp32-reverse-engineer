@@ -7,7 +7,7 @@ This ESP-IDF 6.1 app is the weather and calendar firmware (design: [`docs/superp
 3. It draws layout A with [`hichi_station`](../components/hichi_station): today's date, the month with Vietnamese holidays, and the weather. The weather is current conditions, or tomorrow's forecast on the last update of the evening, marked "Offline" when older than 2 hours. The panel is updated with `hichi_display_update()`.
 4. It deep-sleeps until the next update. Nothing wakes between the last evening update and the first morning one.
 
-The forecast and the time of the last sync survive deep sleep in RTC memory. After a reset with no internet the clock is unknown: the screen shows "Clock not set" instead of a guessed date and tries again every 15 minutes.
+The forecast and the time of the last sync survive deep sleep in RTC memory. After a reset with no internet the clock is unknown: the screen shows "Clock not set" instead of a guessed date and tries again every 2 minutes.
 
 Not yet: indoor temperature and the DS3231 clock (plan 3), birthdays and the phone setup page (plan 4), the battery (plan 5). The battery icon shows external power.
 

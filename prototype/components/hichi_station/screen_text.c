@@ -136,5 +136,5 @@ void station_clock_not_set_texts(const char **title, const char **line1, const c
 {
     *title = "Clock not set";
     *line1 = "Waiting for Wi-Fi to get the time.";
-    *line2 = "Next try in 15 minutes.";
+    *line2 = "Next try in 2 minutes.";
 }

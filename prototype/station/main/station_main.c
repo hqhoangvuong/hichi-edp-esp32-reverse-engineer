@@ -29,9 +29,9 @@ static const char *const TAG = "station";
 enum {
     WIFI_TIMEOUT_MS = 10000,
     HTTP_TIMEOUT_MS = 10000,
-    SNTP_TIMEOUT_MS = 10000,
+    SNTP_ATTEMPT_MS = 8000,
     BODY_SIZE = 4096,
-    CLOCK_RETRY_S = 15 * 60,
+    CLOCK_RETRY_S = 2 * 60,  // keep in step with station_clock_not_set_texts()
     MIN_SLEEP_S = 60,
 };
 
@@ -101,7 +101,7 @@ static void go_online(void)
         gettimeofday(&before, NULL);
         const bool was_valid = station_clock_valid(before.tv_sec);
         const int64_t start_us = esp_timer_get_time();
-        err = time_sync(SNTP_TIMEOUT_MS);
+        err = time_sync(SNTP_ATTEMPT_MS);
         if (err == ESP_OK) {
             gettimeofday(&after, NULL);
             s_last_sync_utc = time(NULL);
