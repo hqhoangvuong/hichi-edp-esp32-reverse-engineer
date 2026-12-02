@@ -80,7 +80,7 @@ With owner approval the test and normal builds were flashed app-only at 0x10000 
 - Time: synced on four of five wakes that tried; off by 508, 69 and 1,177 ms against the internet on the last three. The failure and Plan 2's are not explained. Wi-Fi connected in 4,282, 1,945, 4,267, 4,261 and 4,276 ms.
 - Panel: all five logged refreshes took 21,924–21,926 ms (Plan 2: 13,946 and 13,948 ms, and one of 21,923 ms). The cause is not known. The owner has not reported on the image of this run.
 - Schedule: at 23:00 it planned 06:00 and drew the evening screen. The 06:00 wake and the early-wake wait have not been observed.
-- Not confirmed: whether the DS3231's coin-cell charging part is removed, whether both pull-up pairs (4.7 kΩ on the DS3231, 10 kΩ on the sensor; *owner measured*) are fitted, and the SDA and SCL voltages.
+- The owner removed the DS3231's coin-cell charging part (*owner report*). Not confirmed: whether both pull-up pairs (4.7 kΩ on the DS3231, 10 kΩ on the sensor; *owner measured*) are fitted, and the SDA and SCL voltages.
 - Log privacy: no Wi-Fi name, password or MAC address in the logs.
 
 ## Plan 2 run on the original unit (2026-12-02)

@@ -33,7 +33,7 @@ Detailed plan: `docs/superpowers/plans/2026-12-01-station-1-calendar-screen.md`
 
 Detailed plan: `docs/superpowers/plans/2026-12-02-station-3-aht20-ds3231.md`
 
-- [x] 1. Module preparation and wiring to GPIO20/21 **[owner, hardware]** (owner report; the coin-cell charging part is not confirmed)
+- [x] 1. Module preparation and wiring to GPIO20/21 **[owner, hardware]** (owner report, including the removed coin-cell charging part)
 - [x] 2. I2C bus check at boot
 - [x] 3. DS3231 driver (UTC, stopped-clock detection)
 - [x] 4. SHT3x driver (checksum, °C and %RH)
