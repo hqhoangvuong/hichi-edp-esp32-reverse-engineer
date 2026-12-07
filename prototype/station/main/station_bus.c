@@ -1,12 +1,15 @@
 #include "station_bus.h"
 
+#include "driver/gpio.h"
 #include "driver/i2c_master.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "station_ds3231.h"
 #include "station_sht3x.h"
 
 enum {
+    PIN_POWER = 0,
     PIN_SDA = 20,
     PIN_SCL = 21,
     SCL_HZ = 100000,
@@ -20,6 +23,33 @@ static const uint8_t ADDRESSES[DEVICE_COUNT] = {STATION_SHT3X_ADDRESS, STATION_S
 
 static i2c_master_bus_handle_t s_bus;
 static i2c_master_dev_handle_t s_devices[DEVICE_COUNT];
+static int64_t s_power_on_us = -1;
+
+void station_bus_power_on(void)
+{
+    gpio_set_level(PIN_POWER, 1);  // high from the moment it becomes an output
+    const gpio_config_t config = {
+        .pin_bit_mask = 1ULL << PIN_POWER,
+        .mode = GPIO_MODE_OUTPUT,
+    };
+    gpio_config(&config);
+    gpio_set_level(PIN_POWER, 1);
+    s_power_on_us = esp_timer_get_time();
+}
+
+void station_bus_power_off(void)
+{
+    station_bus_close();
+    // The I2C driver leaves its internal pull-ups on when it lets go of the pins.
+    const gpio_config_t config = {
+        .pin_bit_mask = 1ULL << PIN_POWER | 1ULL << PIN_SDA | 1ULL << PIN_SCL,
+        .mode = GPIO_MODE_DISABLE,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+    };
+    gpio_config(&config);
+    s_power_on_us = -1;
+}
 
 static i2c_master_dev_handle_t device(uint8_t address)
 {
@@ -100,6 +130,25 @@ esp_err_t station_bus_open(station_i2c_t *out)
 bool station_bus_probe(uint8_t address)
 {
     return s_bus != NULL && i2c_master_probe(s_bus, address, PROBE_TIMEOUT_MS) == ESP_OK;
+}
+
+int station_bus_wait_ms(uint8_t address, int limit_ms)
+{
+    if (s_bus == NULL || s_power_on_us < 0) {
+        return -1;
+    }
+    for (;;) {
+        // Silent when nobody answers; a stuck bus is logged by the driver, once.
+        const esp_err_t err = i2c_master_probe(s_bus, address, PROBE_TIMEOUT_MS);
+        const int64_t elapsed_ms = (esp_timer_get_time() - s_power_on_us) / 1000;
+        if (err == ESP_OK) {
+            return (int)elapsed_ms;
+        }
+        if (err != ESP_ERR_NOT_FOUND || elapsed_ms >= limit_ms) {
+            return -1;
+        }
+        vTaskDelay(1);  // 1 ms at CONFIG_FREERTOS_HZ=1000
+    }
 }
 
 void station_bus_close(void)

@@ -48,6 +48,7 @@ enum {
     SETUP_TIMEOUT_S = 10 * 60,
     UNCONFIGURED_RETRY_S = 3600,  // nothing can change until someone presses the button
     MIN_SLEEP_S = 60,
+    DS3231_WAIT_MS = 1000,  // from power-on; its start-up time is not known (datasheet not read)
 };
 
 static RTC_DATA_ATTR station_weather_cache_t s_cache;
@@ -102,9 +103,9 @@ static void fetch_weather(int64_t now)
     s_cache = (station_weather_cache_t){.valid = true, .fetched_utc = now, .forecast = forecast};
 }
 
-static void open_bus(station_i2c_t *bus)
+// ds3231_ms: from station_bus_wait_ms().
+static void report_bus(esp_err_t err, int ds3231_ms)
 {
-    const esp_err_t err = station_bus_open(bus);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "i2c: failed (%s)", esp_err_to_name(err));
         return;
@@ -115,8 +116,12 @@ static void open_bus(station_i2c_t *bus)
     } else if (station_bus_probe(STATION_SHT3X_ADDRESS_ALT)) {
         sht3x = "found at 0x45";
     }
-    const bool ds3231 = station_bus_probe(STATION_DS3231_ADDRESS);
-    ESP_LOGI(TAG, "i2c: sht3x=%s ds3231=%s", sht3x, ds3231 ? "found" : "missing");
+    if (ds3231_ms >= 0) {
+        ESP_LOGI(TAG, "i2c: sht3x=%s ds3231=found (answered %d ms after power-on)", sht3x,
+                 ds3231_ms);
+    } else {
+        ESP_LOGI(TAG, "i2c: sht3x=%s ds3231=missing", sht3x);
+    }
 }
 
 // Hardware test: do the two modules disturb each other on the shared bus?
@@ -287,6 +292,7 @@ static void sleep_for(int64_t seconds)
     if (seconds < MIN_SLEEP_S) {
         seconds = MIN_SLEEP_S;
     }
+    station_bus_power_off();
     button_wake_arm();
     esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
     esp_deep_sleep_start();
@@ -329,7 +335,15 @@ static void run_setup(const station_indoor_t *indoor)
 
 void app_main(void)
 {
+    // The modules may be powered from GPIO0: switch them on first, so that they
+    // start up while the button is read.
+    station_bus_power_on();
     const station_button_t button = button_wake_check();
+    station_i2c_t bus;
+    const esp_err_t bus_err = station_bus_open(&bus);
+    // Before the USB wait, so that the log shows how long the DS3231 takes.
+    const int ds3231_ms =
+        bus_err == ESP_OK ? station_bus_wait_ms(STATION_DS3231_ADDRESS, DS3231_WAIT_MS) : -1;
     // Give native USB time to reconnect so the log can be read.
     vTaskDelay(pdMS_TO_TICKS(3000));
     const esp_err_t settings = settings_store_load(&s_settings);
@@ -338,8 +352,7 @@ void app_main(void)
     } else if (settings != ESP_OK) {
         ESP_LOGW(TAG, "settings: using the defaults (%s)", esp_err_to_name(settings));
     }
-    station_i2c_t bus;
-    open_bus(&bus);
+    report_bus(bus_err, ds3231_ms);
     soak_bus(&bus);
     station_indoor_t indoor;
     read_indoor(&bus, &indoor);  // before Wi-Fi warms the board

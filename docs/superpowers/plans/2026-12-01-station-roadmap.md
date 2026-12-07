@@ -61,5 +61,5 @@ Detailed plan: `docs/superpowers/plans/2026-12-02-station-4-phone-setup.md`
 - [ ] 4. Battery reading calibration and percentage
 - [ ] 5. Low-battery threshold, "Please charge" screen, stop waking
 - [ ] 6. Charge per update measured; shorter Wi-Fi time
-- [ ] 7. Only if needed: DS3231 powered only while awake **[owner, hardware]**
+- [ ] 7. Only if needed: DS3231 powered only while awake **[owner, hardware]** — firmware done 2026-12-08: both modules can take VCC from GPIO0 (NTC removed), off in deep sleep; rewiring and the hardware check not done (see `prototype/station/README.md`)
 - [ ] 8. Two-week battery soak and battery-life estimate

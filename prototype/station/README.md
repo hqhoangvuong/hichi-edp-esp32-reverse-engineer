@@ -3,7 +3,7 @@
 This ESP-IDF 6.1 app is the weather and calendar firmware (design: [`docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md`](../../docs/superpowers/specs/2026-12-01-weather-calendar-firmware-design.md), roadmap: [`docs/superpowers/plans/2026-12-01-station-roadmap.md`](../../docs/superpowers/plans/2026-12-01-station-roadmap.md)). It runs on its own on USB power:
 
 1. It wakes on the hour during the active hours (default 06:00–23:00, Vietnam time, UTC+7).
-2. It reads the SHT3x (before Wi-Fi warms the board) and the DS3231, and sets its clock from the DS3231. If the sleep timer woke it a little early (up to 5 minutes), it waits for the hour with the radio off.
+2. It switches the modules on through GPIO0 (see below), then reads the SHT3x (before Wi-Fi warms the board) and the DS3231, and sets its clock from the DS3231. If the sleep timer woke it a little early (up to 5 minutes), it waits for the hour with the radio off.
 3. It joins Wi-Fi (trying the last access point's channel first), gets the internet time once a day (and writes it to the DS3231), and downloads the forecast from Open-Meteo over HTTPS. Then it switches the radio off.
 4. It draws layout A with [`hichi_station`](../components/hichi_station): today's date, the month with Vietnamese holidays, the indoor temperature and humidity, and the weather. The weather is current conditions, or tomorrow's forecast on the last update of the evening, marked "Offline" when older than 2 hours. The panel is updated with `hichi_display_update()`, which gets the SHT3x's own reading (without the display offset) and defers outside 0–40 °C.
 5. It deep-sleeps until the next update. Nothing wakes between the last evening update and the first morning one.
@@ -20,10 +20,12 @@ The owner's sensor module is an SHT3x (*owner report*, 2026-12-02), not the AHT2
 
 | Module | VCC | GND | SDA | SCL | Address |
 |---|---|---|---|---|---|
-| SHT3x | 3.3 V | GND | GPIO20 | GPIO21 | 0x44 (or 0x45) |
-| DS3231 | 3.3 V | GND | GPIO20 | GPIO21 | 0x68 |
+| SHT3x | 3.3 V or GPIO0 | GND | GPIO20 | GPIO21 | 0x44 (or 0x45) |
+| DS3231 | 3.3 V or GPIO0 | GND | GPIO20 | GPIO21 | 0x68 |
 
 Use 3.3 V, never 5 V, and one pair of pull-ups (2.0–4.7 kΩ). Keep SCL on GPIO21: the ROM and the bootloader print on that pin at every boot, which cannot form a START on SCL but could on SDA (*inference*). `STATION_BUS_SOAK_READS` checks on the hardware that the two modules do not disturb each other.
+
+**Power from GPIO0 (for the battery, not yet run on hardware).** The modules' VCC can go to GPIO0 instead of 3.3 V, so that they are off in deep sleep; GND, SDA and SCL stay as they are. The NTC (TH1, between 3.3 V and GPIO0) must come off first; keep R4 (100 kΩ from GPIO0 to ground), which holds VCC at 0 V while GPIO0 is not driven: GPIO0 has no internal pull-up or pull-down at reset (ESP32-C3 datasheet v2.5, p. 16). The app drives GPIO0 high as its first step and, before deep sleep, closes the bus and leaves GPIO0, SDA and SCL as inputs without pull-ups (the I2C driver leaves its internal pull-ups on when it lets go). The DS3231 keeps time on its coin cell meanwhile (*hardware test*: it kept time with USB unplugged, plan 3). The same app runs on the 3.3 V wiring: a GPIO0 driven high only pushes 33 µA into R4 there (*inference*). Open: GPIO21 is driven high from reset as UART0 TX (datasheet p. 17), before the app runs, so on every boot it feeds the switched-off modules through SCL for a moment; Sensirion asks for SDA and SCL to be off with VDD (SHT3x-DIS datasheet, December 2022, p. 12). How much that matters, the DS3231's start-up time (its datasheet could not be read) and the voltage on VCC in deep sleep (expected about 0 V) are to be measured.
 
 ## Phone setup
 
@@ -72,7 +74,7 @@ Native USB disappears while the chip sleeps, so a log reader has to reopen COM4 
 One wake looks like this (values vary):
 
 ```
-station: i2c: sht3x=found at 0x44 ds3231=found
+station: i2c: sht3x=found at 0x44 ds3231=found (answered N ms after power-on)
 station: indoor: 25.4 C, 62 %
 station: clock: ds3231 (system clock was off by 812 ms)
 station: wake: cause=timer local=2026-12-02 15:00:03
