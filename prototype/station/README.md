@@ -20,12 +20,12 @@ The owner's sensor module is an SHT3x (*owner report*, 2026-12-02), not the AHT2
 
 | Module | VCC | GND | SDA | SCL | Address |
 |---|---|---|---|---|---|
-| SHT3x | 3.3 V or GPIO0 | GND | GPIO20 | GPIO21 | 0x44 (or 0x45) |
-| DS3231 | 3.3 V or GPIO0 | GND | GPIO20 | GPIO21 | 0x68 |
+| SHT3x | GPIO0 (or 3.3 V) | GND | GPIO20 | GPIO21 | 0x44 (or 0x45) |
+| DS3231 | GPIO0 (or 3.3 V) | GND | GPIO20 | GPIO21 | 0x68 |
 
 Use 3.3 V, never 5 V, and one pair of pull-ups (2.0–4.7 kΩ). Keep SCL on GPIO21: the ROM and the bootloader print on that pin at every boot, which cannot form a START on SCL but could on SDA (*inference*). `STATION_BUS_SOAK_READS` checks on the hardware that the two modules do not disturb each other.
 
-**Power from GPIO0 (for the battery, not yet run on hardware).** The modules' VCC can go to GPIO0 instead of 3.3 V, so that they are off in deep sleep; GND, SDA and SCL stay as they are. The NTC (TH1, between 3.3 V and GPIO0) must come off first; keep R4 (100 kΩ from GPIO0 to ground), which holds VCC at 0 V while GPIO0 is not driven: GPIO0 has no internal pull-up or pull-down at reset (ESP32-C3 datasheet v2.5, p. 16). The app drives GPIO0 high as its first step and, before deep sleep, closes the bus and leaves GPIO0, SDA and SCL as inputs without pull-ups (the I2C driver leaves its internal pull-ups on when it lets go). The DS3231 keeps time on its coin cell meanwhile (*hardware test*: it kept time with USB unplugged, plan 3). The same app runs on the 3.3 V wiring: a GPIO0 driven high only pushes 33 µA into R4 there (*inference*). Open: GPIO21 is driven high from reset as UART0 TX (datasheet p. 17), before the app runs, so on every boot it feeds the switched-off modules through SCL for a moment; Sensirion asks for SDA and SCL to be off with VDD (SHT3x-DIS datasheet, December 2022, p. 12). How much that matters, the DS3231's start-up time (its datasheet could not be read) and the voltage on VCC in deep sleep (expected about 0 V) are to be measured.
+**Power from GPIO0 (for the battery; on the original unit since 2026-12-08, see the run below).** The modules' VCC can go to GPIO0 instead of 3.3 V, so that they are off in deep sleep; GND, SDA and SCL stay as they are. The NTC (TH1, between 3.3 V and GPIO0) must come off first; keep R4 (100 kΩ from GPIO0 to ground), which holds VCC at 0 V while GPIO0 is not driven: GPIO0 has no internal pull-up or pull-down at reset (ESP32-C3 datasheet v2.5, p. 16). The app drives GPIO0 high as its first step and, before deep sleep, closes the bus and leaves GPIO0, SDA and SCL as inputs without pull-ups (the I2C driver leaves its internal pull-ups on when it lets go). The DS3231 keeps time on its coin cell meanwhile (*hardware test*: it kept time with USB unplugged, plan 3). The same app runs on the 3.3 V wiring: a GPIO0 driven high only pushes 33 µA into R4 there (*inference*). Open: GPIO21 is driven high from reset as UART0 TX (datasheet p. 17), before the app runs, so on every boot it feeds the switched-off modules through SCL for a moment; Sensirion asks for SDA and SCL to be off with VDD (SHT3x-DIS datasheet, December 2022, p. 12). How much that matters and the DS3231's start-up time (its datasheet could not be read) are not measured.
 
 ## Phone setup
 
@@ -86,6 +86,16 @@ station: sleep: next wake 16:00 (3520 s)
 ```
 
 `settings: none`, `settings: using the defaults (…)`, `setup: access point up`, `setup: saved, restarting`, `setup: timeout`, `setup: failed (…)`, `wake: cause=button` and `settings: saved, N of M NVS entries free` belong to setup and settings. `time: synced (clock was off by N ms)` appears on the first update of each day and shows how far the DS3231 was off (without a DS3231, the ESP32's own clock), followed by `clock: ds3231 set` or `clock: ds3231 set failed`. After a reset it also appears, and reads `time: synced (clock was not set)` only when no clock was usable. `weather: fetched … (main stack: N bytes never used)` shows the stack margin left by TLS. Without a usable module the first lines read `i2c: … missing` or `i2c: failed (…)`, `indoor: unavailable (…)`, and `clock: system (ds3231 …)` or `clock: unknown (ds3231 …)`. `ds3231 not believed` means it answers, but its last write failed or it is behind the last internet sync. `wake: early, waiting N s` is the wait for the hour. The soak test, when switched on, runs at every wake (about 110 s for 100 reads) and logs `soak: N reads, sht3x errors A, ds3231 errors D, ds3231 stopped S`; only a run with `stopped 0` says anything about the DS3231's data. Failures log `wifi: failed (…)`, `time: sync failed (…)`, `weather: fetch failed (…)` or `weather: reply rejected`; the screen is still updated. The last update of the day ends with `, evening screen`.
+
+## Module power run on the original unit (2026-12-08)
+
+The owner removed the NTC (TH1) and moved both modules' VCC to GPIO0 before the flash (*owner report*). With owner approval the build of commit `518fc35` was flashed app-only at 0x10000 on COM4 (same chip and stock partition table checked read-only first, image hash-verified). *Hardware test* unless marked.
+
+- Button wake at 00:43: `i2c: sht3x=found at 0x44 ds3231=found (answered 0 ms after power-on)`, indoor 31.0 °C and 72 %, `clock: ds3231`, Wi-Fi in 4,262 ms, time synced on the first attempt with the DS3231 off by 767 ms, `clock: ds3231 set`, 703 bytes of weather, full refresh 13,946 ms. The two lines after the refresh (display total and next wake) were not captured.
+- The DS3231 kept time on its coin cell through about 4 minutes of deep sleep with GPIO0 off (the 767 ms above).
+- VCC of the modules reads 0 V while the station sleeps (*owner measured*, multimeter).
+- "0 ms" means the DS3231 answered the first probe, within 1 ms of GPIO0 going high. That does not tell a fast start-up from modules already fed through SCL (GPIO21) during the boot; the boot-time feed is not measured, and neither is the current saved (USB power).
+- The capture right after the flash's watchdog reset lost most lines; the button wake was logged with the reader already running.
 
 ## Plan 4 run on the original unit (2026-12-03)
 
