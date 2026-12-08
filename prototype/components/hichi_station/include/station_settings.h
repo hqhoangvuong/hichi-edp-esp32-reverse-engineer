@@ -14,7 +14,7 @@ extern "C" {
 
 enum {
     STATION_BIRTHDAYS_MAX = 30,
-    STATION_SETTINGS_BLOB_MAX = 800,  // the largest encoding is 755 bytes
+    STATION_SETTINGS_BLOB_MAX = 800,  // the largest encoding is 760 bytes
 };
 
 typedef struct {
@@ -22,6 +22,7 @@ typedef struct {
     char password[64];  // empty: open network
     char place[24];
     char latitude[12], longitude[12];  // plain decimal degrees
+    char airport[5];  // ICAO code such as "VVTS" for the current weather; empty: off
     uint8_t start_hour, end_hour;      // first and last update of the day
     int16_t temp_offset_c10;
     uint32_t holiday_mask;  // bit = 1 << station_holiday_t

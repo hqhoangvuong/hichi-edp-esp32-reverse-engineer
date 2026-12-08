@@ -17,6 +17,7 @@ enum { STATION_FORM_MAX = 8192 };  // longer bodies are refused by the server
 // is no password in it.
 typedef struct {
     char ssid[65], place[65], latitude[24], longitude[24], start[8], end[8], offset[16], city[16];
+    char airport[16];
     char birthdays[2048];  // one per line
     bool open;
     uint32_t holiday_mask;
@@ -25,7 +26,8 @@ typedef struct {
 // Parses application/x-www-form-urlencoded over a copy of current. True: *out
 // is valid and has a network name. False: error holds a short message and *out
 // is untouched. Keys: ssid, password, open, city (index or "custom"), place,
-// lat, lon, start, end, offset, h0..h14, birthdays ("DD/MM[/YYYY] Name" lines).
+// lat, lon, airport, start, end, offset, h0..h14, birthdays ("DD/MM[/YYYY] Name"
+// lines). The airport loses spaces at both ends and is stored in upper case.
 // Unknown keys are ignored, of repeated keys the first counts. An empty
 // password keeps the saved one when the network name is unchanged; an empty
 // place with a listed city is that city's name.

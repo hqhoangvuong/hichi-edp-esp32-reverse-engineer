@@ -17,6 +17,7 @@ static station_settings_t full_settings(void)
     snprintf(s.place, sizeof(s.place), "Đà Nẵng");
     snprintf(s.latitude, sizeof(s.latitude), "16.0678");
     snprintf(s.longitude, sizeof(s.longitude), "108.2208");
+    snprintf(s.airport, sizeof(s.airport), "VVTS");
     s.start_hour = 7;
     s.end_hour = 22;
     s.temp_offset_c10 = -12;
@@ -37,7 +38,8 @@ static bool same(const station_settings_t *a, const station_settings_t *b)
 {
     if (strcmp(a->ssid, b->ssid) != 0 || strcmp(a->password, b->password) != 0 ||
         strcmp(a->place, b->place) != 0 || strcmp(a->latitude, b->latitude) != 0 ||
-        strcmp(a->longitude, b->longitude) != 0 || a->start_hour != b->start_hour ||
+        strcmp(a->longitude, b->longitude) != 0 || strcmp(a->airport, b->airport) != 0 ||
+        a->start_hour != b->start_hour ||
         a->end_hour != b->end_hour || a->temp_offset_c10 != b->temp_offset_c10 ||
         a->holiday_mask != b->holiday_mask || a->birthday_count != b->birthday_count) {
         return false;
@@ -61,6 +63,7 @@ static void test_default(void)
     CHECK(strcmp(s.place, "Hanoi") == 0);
     CHECK(strcmp(s.latitude, "21.0245") == 0);
     CHECK(strcmp(s.longitude, "105.8412") == 0);
+    CHECK(strcmp(s.airport, "") == 0);
     CHECK_EQ_INT(s.start_hour, 6);
     CHECK_EQ_INT(s.end_hour, 23);
     CHECK_EQ_INT(s.temp_offset_c10, 0);
@@ -103,7 +106,7 @@ static void test_largest_fits(void)
     CHECK(station_settings_check(&s) == NULL);
     uint8_t blob[STATION_SETTINGS_BLOB_MAX];
     const size_t len = station_settings_encode(&s, blob, sizeof(blob));
-    CHECK(len > 0);
+    CHECK_EQ_INT(len, 760);
     station_settings_t back;
     CHECK(station_settings_decode(blob, len, &back));
     CHECK(same(&s, &back));
@@ -153,6 +156,12 @@ static void test_check(void)
     BAD_WITH(SET(latitude, ""));
     BAD_WITH(SET(latitude, "1e1"));
     BAD_WITH(SET(longitude, "12,5"));
+    OK_WITH(SET(airport, ""));
+    OK_WITH(SET(airport, "VVTS"));
+    BAD_WITH(SET(airport, "VVT"));
+    BAD_WITH(SET(airport, "vvts"));
+    BAD_WITH(SET(airport, "VV1S"));
+    BAD_WITH(memset(s.airport, 'A', sizeof(s.airport)));  // no NUL
     OK_WITH(s.start_hour = 0; s.end_hour = 23);
     OK_WITH(s.start_hour = 22; s.end_hour = 23);
     BAD_WITH(s.start_hour = 23; s.end_hour = 23);
@@ -206,9 +215,11 @@ static void test_decode_rejects(void)
     expect_rejected(blob, len + 1, __LINE__);
     blob[0] = 0;
     expect_rejected(blob, len, __LINE__);
-    blob[0] = 2;
-    expect_rejected(blob, len, __LINE__);
     blob[0] = 1;
+    expect_rejected(blob, len, __LINE__);
+    blob[0] = 3;
+    expect_rejected(blob, len, __LINE__);
+    blob[0] = 2;
     blob[1] = 200;  // ssid length past its field
     expect_rejected(blob, len, __LINE__);
     station_settings_encode(&s, blob, STATION_SETTINGS_BLOB_MAX);
@@ -223,6 +234,22 @@ static void test_decode_rejects(void)
             CHECK(station_settings_check(&out) == NULL);
         }
     }
+}
+
+// The record of plan 4's app: version 1, without the airport.
+static void test_decode_rejects_version_1(void)
+{
+    station_settings_t s = full_settings();
+    s.airport[0] = '\0';
+    uint8_t blob[STATION_SETTINGS_BLOB_MAX];
+    size_t len = station_settings_encode(&s, blob, sizeof(blob));
+    const size_t at = 1 + 5 + strlen(s.ssid) + strlen(s.password) + strlen(s.place) +
+                      strlen(s.latitude) + strlen(s.longitude);
+    CHECK_EQ_INT(blob[at], 0);  // the airport's length byte
+    memmove(blob + at, blob + at + 1, len - at - 1);
+    --len;
+    blob[0] = 1;
+    expect_rejected(blob, len, __LINE__);
 }
 
 // A name with an embedded NUL must not shorten what is stored.
@@ -260,6 +287,7 @@ int main(void)
     test_largest_fits();
     test_check();
     test_decode_rejects();
+    test_decode_rejects_version_1();
     test_decode_rejects_embedded_nul();
     test_cities();
     if (check_failures != 0) {

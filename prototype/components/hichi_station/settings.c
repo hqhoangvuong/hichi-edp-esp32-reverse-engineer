@@ -6,9 +6,10 @@
 
 #include "station_date.h"
 #include "station_forecast.h"
+#include "station_metar.h"
 
 enum {
-    VERSION = 1,
+    VERSION = 2,  // 2 added the airport; 1 is refused
     PASSWORD_MIN = 8,  // WPA2
     OFFSET_LIMIT_C10 = 100,
     YEAR_MIN = 1900,
@@ -149,6 +150,9 @@ const char *station_settings_check(const station_settings_t *s)
     if (!coordinates_ok(s)) {
         return "Latitude and longitude: decimal degrees, for example 21.02 and 105.84.";
     }
+    if (s->airport[0] != '\0' && !station_metar_airport_ok(s->airport)) {
+        return "Airport: four letters, for example VVTS, or empty.";
+    }
     if (s->end_hour > 23 || s->start_hour >= s->end_hour) {
         return "Hours: the first update must be before the last, up to 23.";
     }
@@ -213,6 +217,7 @@ size_t station_settings_encode(const station_settings_t *s, uint8_t *out, size_t
     put_text(&w, s->place, sizeof(s->place));
     put_text(&w, s->latitude, sizeof(s->latitude));
     put_text(&w, s->longitude, sizeof(s->longitude));
+    put_text(&w, s->airport, sizeof(s->airport));
     put(&w, s->start_hour);
     put(&w, s->end_hour);
     put_u16(&w, (uint16_t)s->temp_offset_c10);
@@ -276,6 +281,7 @@ bool station_settings_decode(const uint8_t *data, size_t len, station_settings_t
     get_text(&r, s.place, sizeof(s.place));
     get_text(&r, s.latitude, sizeof(s.latitude));
     get_text(&r, s.longitude, sizeof(s.longitude));
+    get_text(&r, s.airport, sizeof(s.airport));
     s.start_hour = get(&r);
     s.end_hour = get(&r);
     s.temp_offset_c10 = (int16_t)get_u16(&r);

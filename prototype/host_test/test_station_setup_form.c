@@ -267,13 +267,50 @@ static void test_rejects(void)
     expect_error("=x&ssid", NULL, __LINE__);
 }
 
+static void airport_is(const char *value, const char *expected, int line)
+{
+    char body[512], error[96];
+    snprintf(body, sizeof(body), "%s&airport=%s", BASE, value);
+    station_settings_t s;
+    if (!apply(body, &s, error) || strcmp(s.airport, expected) != 0) {
+        fprintf(stderr, "line %d: airport=%s: \"%s\" (%s)\n", line, value, s.airport, error);
+        ++check_failures;
+    }
+}
+
+// Phone keyboards start with a capital and may add a space.
+static void test_airport(void)
+{
+    airport_is("VVTS", "VVTS", __LINE__);
+    airport_is("vvts", "VVTS", __LINE__);
+    airport_is("Vvts+", "VVTS", __LINE__);
+    airport_is("+vvts", "VVTS", __LINE__);
+    airport_is("", "", __LINE__);
+    airport_is("+", "", __LINE__);
+
+    station_settings_t current = current_settings(), s;
+    snprintf(current.airport, sizeof(current.airport), "VVNB");
+    char error[96];
+    CHECK(station_setup_form_apply(BASE, strlen(BASE), &current, &s, error, sizeof(error)));
+    CHECK_STR(s.airport, "VVNB");  // no airport key: kept
+
+    char body[512], value[101];
+    const char *const bad[] = {"VVT", "VVTSX", "VV1S", "%00", "VV+S", value};
+    memset(value, 'A', 100);
+    value[100] = '\0';
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+        snprintf(body, sizeof(body), "%s&airport=%s", BASE, bad[i]);
+        expect_error(body, "Airport", __LINE__);
+    }
+}
+
 // After a mistake the page shows exactly what was typed, also what was wrong.
 static void test_values_from_form(void)
 {
     static station_setup_values_t v;
     const char *const body =
         "ssid=New+net&password=newpassword&city=3&place=A+very+long+place+name+indeed&lat=1&lon=2"
-        "&start=99&end=x&offset=1%2C5&open=1&h2=1&h14=1"
+        "&start=99&end=x&offset=1%2C5&open=1&h2=1&h14=1&airport=vv"
         "&birthdays=31%2F04+X%0D%0A14%2F12+Mom%0D%0Arubbish%0A1%2F1+Later";
     station_setup_values_from_form(body, strlen(body), &v);
     CHECK_STR(v.ssid, "New net");
@@ -283,6 +320,7 @@ static void test_values_from_form(void)
     CHECK_STR(v.start, "99");
     CHECK_STR(v.end, "x");
     CHECK_STR(v.offset, "1,5");
+    CHECK_STR(v.airport, "vv");
     CHECK_STR(v.city, "3");
     CHECK(v.open);
     CHECK_EQ_INT(v.holiday_mask, 1u << 2 | 1u << 14);
@@ -314,8 +352,10 @@ static void test_values_from_settings(void)
     CHECK_STR(v.offset, "0.0");
     CHECK_EQ_INT(v.holiday_mask, STATION_HOLIDAYS_ALL);
     CHECK_STR(v.birthdays, "");
+    CHECK_STR(v.airport, "");
     CHECK(!v.open);
     snprintf(s.place, sizeof(s.place), "Home");
+    snprintf(s.airport, sizeof(s.airport), "VVTS");
     s.temp_offset_c10 = -5;
     s.birthday_count = 2;
     s.birthdays[0] = (station_birthday_t){"Mom", 12, 14, 0};
@@ -324,6 +364,7 @@ static void test_values_from_settings(void)
     CHECK_STR(v.place, "Home");
     CHECK_STR(v.offset, "-0.5");
     CHECK_STR(v.birthdays, "14/12 Mom\n29/02/1960 An\n");
+    CHECK_STR(v.airport, "VVTS");
     snprintf(s.latitude, sizeof(s.latitude), "1.5");
     station_setup_values_from_settings(&s, &v);
     CHECK_STR(v.city, "custom");
@@ -377,6 +418,7 @@ int main(void)
     test_hours();
     test_city();
     test_rejects();
+    test_airport();
     test_values_from_form();
     test_values_of_a_bad_form();
     test_values_from_settings();
