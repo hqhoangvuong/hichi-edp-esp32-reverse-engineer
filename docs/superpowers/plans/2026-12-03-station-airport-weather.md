@@ -75,7 +75,7 @@ bool station_metar_parse(const char *json, size_t len, const char *airport, int6
 void station_metar_apply(const station_metar_t *m, int64_t now_utc, station_forecast_t *f);
 ```
 
-- [ ] **Step 1: Create the branch and commit the design and this plan**
+- [x] **Step 1: Create the branch and commit the design and this plan**
 
 ```bash
 git checkout -b station-airport-weather main
@@ -83,18 +83,18 @@ git add docs/superpowers/specs/2026-12-03-airport-weather-design.md docs/superpo
 git commit -m "Plan the airport weather"
 ```
 
-- [ ] **Step 2: Run T for a baseline.** Expected: every station test prints "all checks passed" and `make` exits 0. If not, stop and report.
+- [x] **Step 2: Run T for a baseline.** Expected: every station test prints "all checks passed" and `make` exits 0. If not, stop and report.
 
-- [ ] **Step 3: Move the JSON helpers** out of `forecast.c` into `json_doc.{h,c}` with the names above (`skip` stays static in `json_doc.c`; `temperature` becomes `json_temperature`). No behaviour change. `json_doc.c` is the only file with jsmn's code (`JSMN_STATIC`, jsmn included before its own header); `json_doc.h` includes jsmn with `JSMN_HEADER`; both define `JSMN_STRICT`. Run T. Expected: as in Step 2.
+- [x] **Step 3: Move the JSON helpers** out of `forecast.c` into `json_doc.{h,c}` with the names above (`skip` stays static in `json_doc.c`; `temperature` becomes `json_temperature`). No behaviour change. `json_doc.c` is the only file with jsmn's code (`JSMN_STATIC`, jsmn included before its own header); `json_doc.h` includes jsmn with `JSMN_HEADER`; both define `JSMN_STRICT`. Run T. Expected: as in Step 2.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add prototype/components/hichi_station
 git commit -m "Share the JSON helpers of the station"
 ```
 
-- [ ] **Step 5: Create the fixtures**, recorded from aviationweather.gov on 2026-12-02 (public data).
+- [x] **Step 5: Create the fixtures**, recorded from aviationweather.gov on 2026-12-02 (public data).
 
 `metar_vvts.json`:
 
@@ -108,7 +108,7 @@ git commit -m "Share the JSON helpers of the station"
 [{"icaoId":"VVTS","receiptTime":"2026-12-01T10:35:35.983Z","obsTime":1796121000,"reportTime":"2026-12-01T10:30:00.000Z","temp":31,"dewp":26,"wdir":180,"wspd":11,"visib":4.97,"altim":1012,"qcField":16,"wxString":"-TSRA","metarType":"METAR","rawOb":"METAR VVTS 011030Z 18011KT 150V210 8000 -TSRA SCT020 FEW023CB BKN055 31/26 Q1012 NOSIG","lat":10.817,"lon":106.667,"elev":10,"name":"Ho Chi Minh/Nhat Intl, 23, VN","cover":"BKN","clouds":[{"cover":"SCT","base":2000},{"cover":"FEW","base":2300},{"cover":"BKN","base":5500}],"fltCat":"MVFR"}]
 ```
 
-- [ ] **Step 6: Write the failing tests** in `test_station_metar.c` (same frame as `test_station_forecast.c`, with its own `read_fixture` and `replaced`), and add `test_station_metar` to `STATION_TESTS`. `T0` = 1796234400 and `T1` = 1796121000 are the two `obsTime` values.
+- [x] **Step 6: Write the failing tests** in `test_station_metar.c` (same frame as `test_station_forecast.c`, with its own `read_fixture` and `replaced`), and add `test_station_metar` to `STATION_TESTS`. `T0` = 1796234400 and `T1` = 1796121000 are the two `obsTime` values.
 
 `test_url`: for `"VVTS"` exactly `https://aviationweather.gov/api/data/metar?ids=VVTS&format=json`; false for `""`, `"VVT"`, `"VVTSX"`, `"vvts"`, `"VV&S"`, `"VVT1"`, and for `"VVTS"` with a 32-byte buffer. `station_metar_airport_ok` gives the same answers for the codes.
 
@@ -143,13 +143,13 @@ In all of them `temp_c` becomes 27; `sky[0]`, `sky[1]` and `rain_pct` do not cha
 
 `test_apply_widens_today`: a report of 36 makes `high_c[0]` 36 and leaves `low_c[0]`, `high_c[1]` and `low_c[1]`; 23 changes `low_c[0]` only, to 23; 30 changes none. With `day[0]` = 2026-12-02 and `day[1]` = 2026-12-03, 36 changes `high_c[1]` only; with neither day today it changes none.
 
-- [ ] **Step 7: Run T.** Expected: FAIL, `station_metar.h: No such file or directory`.
+- [x] **Step 7: Run T.** Expected: FAIL, `station_metar.h: No such file or directory`.
 
-- [ ] **Step 8: Implement `metar.c` and `station_metar.h`.** `station_metar_sky`: split on spaces, drop a leading `+` or `-`, ignore tokens starting `RE`, ignore tokens starting `VC` except `VCTS`, and read the rest in letter pairs; a pair `MI`, `BC` or `PR` cancels that token's `FG`; the strongest result of all tokens wins (thunder, rain, drizzle, fog). 128 tokens, as in `forecast.c`.
+- [x] **Step 8: Implement `metar.c` and `station_metar.h`.** `station_metar_sky`: split on spaces, drop a leading `+` or `-`, ignore tokens starting `RE`, ignore tokens starting `VC` except `VCTS`, and read the rest in letter pairs; a pair `MI`, `BC` or `PR` cancels that token's `FG`; the strongest result of all tokens wins (thunder, rain, drizzle, fog). 128 tokens, as in `forecast.c`.
 
-- [ ] **Step 9: Run T.** Expected: `test_station_metar: all checks passed`, and everything else as in Step 2.
+- [x] **Step 9: Run T.** Expected: `test_station_metar: all checks passed`, and everything else as in Step 2.
 
-- [ ] **Step 10: Commit**
+- [x] **Step 10: Commit**
 
 ```bash
 git add prototype/components/hichi_station prototype/host_test
@@ -166,7 +166,7 @@ git commit -m "Read airport reports and merge them into the forecast"
 - Consumes: `station_metar_airport_ok()` (Task 1).
 - Produces: `char airport[5];` in `station_settings_t` after `longitude` ("" = off); `char airport[16];` in `station_setup_values_t`; form key `airport`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `test_station_settings.c`: `full_settings()` sets `airport` to `"VVTS"` and `same()` compares it; `test_default` expects `""`; `test_largest_fits` expects `len` 760. In `test_check`: OK for `""` and `"VVTS"`; BAD for `"VVT"`, `"vvts"`, `"VV1S"`, and for five bytes without a NUL. In `test_decode_rejects` the rejected versions are 0, 1 and 3, and the restored one is 2. New:
 
@@ -192,13 +192,13 @@ static void test_decode_rejects_version_1(void)
 
 `test_station_setup_page.c`: add `"airport"` to the key list of `post_page`; `sample()` sets `"VVTS"`; `test_round_trip` also runs with it empty; `test_lists` expects the label `Airport code for current weather, e.g. VVTS (empty: off)`.
 
-- [ ] **Step 2: Run T.** Expected: FAIL, `no member named 'airport'`.
+- [x] **Step 2: Run T.** Expected: FAIL, `no member named 'airport'`.
 
-- [ ] **Step 3: Implement.** `VERSION` = 2; the airport is encoded with `put_text` right after the longitude. Check message and form error: `Airport: four letters, for example VVTS, or empty.` The form trims spaces at both ends and turns a–z into A–Z. The page field comes after the longitude, with the label above and `maxlength="8" autocapitalize="characters"`. Update the comments that give the 755-byte size and the list of form keys.
+- [x] **Step 3: Implement.** `VERSION` = 2; the airport is encoded with `put_text` right after the longitude. Check message and form error: `Airport: four letters, for example VVTS, or empty.` The form trims spaces at both ends and turns a–z into A–Z. The page field comes after the longitude, with the label above and `maxlength="8" autocapitalize="characters"`. Update the comments that give the 755-byte size and the list of form keys.
 
-- [ ] **Step 4: Run T.** Expected: all tests pass.
+- [x] **Step 4: Run T.** Expected: all tests pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add prototype/components/hichi_station prototype/host_test
@@ -213,7 +213,7 @@ git commit -m "Set the airport on the setup page"
 **Interfaces:**
 - Consumes: `station_metar_url/parse/apply`, `s_settings.airport`, `weather_fetch()`.
 
-- [ ] **Step 1: Implement** `static void apply_airport(int64_t now, station_forecast_t *forecast)` in `station_main.c`, called from `fetch_weather` after `station_forecast_parse` succeeded and before `s_cache` is set. It returns at once when the airport is empty, reuses `s_body` and `HTTP_TIMEOUT_MS`, and logs exactly one of:
+- [x] **Step 1: Implement** `static void apply_airport(int64_t now, station_forecast_t *forecast)` in `station_main.c`, called from `fetch_weather` after `station_forecast_parse` succeeded and before `s_cache` is set. It returns at once when the airport is empty, reuses `s_body` and `HTTP_TIMEOUT_MS`, and logs exactly one of:
 
 ```
 airport: VVTS 27 C, report 12 min old
@@ -221,7 +221,7 @@ airport: fetch failed (ESP_FAIL)
 airport: report rejected
 ```
 
-- [ ] **Step 2: Build** (Windows PowerShell):
+- [x] **Step 2: Build** (Windows PowerShell):
 
 ```powershell
 . 'C:/Espressif/tools/Microsoft.v6.1.PowerShell_profile.ps1'
@@ -231,11 +231,11 @@ idf.py --no-ccache build
 
 Expected: no warnings in the project's own files, and the image is below 0x1E0000 bytes.
 
-- [ ] **Step 3: Update the docs.** `README.md`: step 3 of the cycle, the setup-page list, Settings (version 2; a record of version 1 is refused and setup opens), and the three log lines. Main design 5.6 and 5.7: one sentence each, pointing to the new design; 5.6's one request an hour becomes up to two. Roadmap: a section "Airport weather" with these four tasks. `HANDOFF.md` §1 and §7: code done, not run on hardware.
+- [x] **Step 3: Update the docs.** `README.md`: step 3 of the cycle, the setup-page list, Settings (version 2; a record of version 1 is refused and setup opens), and the three log lines. Main design 5.6 and 5.7: one sentence each, pointing to the new design; 5.6's one request an hour becomes up to two. Roadmap: a section "Airport weather" with these four tasks. `HANDOFF.md` §1 and §7: code done, not run on hardware.
 
-- [ ] **Step 4: Run T.** Expected: all tests pass. Tick the steps here.
+- [x] **Step 4: Run T.** Expected: all tests pass. Tick the steps here.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add prototype/station/main/station_main.c prototype/station/README.md docs HANDOFF.md

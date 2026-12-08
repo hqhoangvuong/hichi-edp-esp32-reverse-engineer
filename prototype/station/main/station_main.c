@@ -26,6 +26,7 @@
 #include "station_clock.h"
 #include "station_ds3231.h"
 #include "station_forecast.h"
+#include "station_metar.h"
 #include "station_schedule.h"
 #include "settings_store.h"
 #include "setup_portal.h"
@@ -80,6 +81,32 @@ static const char *outcome_text(hichi_display_outcome_t outcome)
     }
 }
 
+// The airport's report, when an airport is set, over Open-Meteo's current
+// weather (docs/superpowers/specs/2026-12-03-airport-weather-design.md).
+static void apply_airport(int64_t now, station_forecast_t *forecast)
+{
+    if (s_settings.airport[0] == '\0') {
+        return;
+    }
+    char url[128];
+    size_t length = 0;
+    const esp_err_t err = station_metar_url(s_settings.airport, url, sizeof(url))
+                              ? weather_fetch(url, s_body, sizeof(s_body), &length, HTTP_TIMEOUT_MS)
+                              : ESP_ERR_INVALID_ARG;
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "airport: fetch failed (%s)", esp_err_to_name(err));
+        return;
+    }
+    station_metar_t report;
+    if (!station_metar_parse(s_body, length, s_settings.airport, now, &report)) {
+        ESP_LOGW(TAG, "airport: report rejected");
+        return;
+    }
+    station_metar_apply(&report, now, forecast);
+    ESP_LOGI(TAG, "airport: %s %d C, report %d min old", s_settings.airport, report.temp_c,
+             (int)((now - report.observed_utc) / 60));
+}
+
 static void fetch_weather(int64_t now)
 {
     char url[512];
@@ -100,6 +127,7 @@ static void fetch_weather(int64_t now)
         ESP_LOGW(TAG, "weather: reply rejected");
         return;
     }
+    apply_airport(now, &forecast);
     s_cache = (station_weather_cache_t){.valid = true, .fetched_utc = now, .forecast = forecast};
 }
 
