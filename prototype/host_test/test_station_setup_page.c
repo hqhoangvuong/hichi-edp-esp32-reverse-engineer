@@ -33,6 +33,7 @@ static station_settings_t sample(void)
     snprintf(s.place, sizeof(s.place), "Đà Nẵng <x>");
     snprintf(s.latitude, sizeof(s.latitude), "16.5");
     snprintf(s.longitude, sizeof(s.longitude), "108.25");
+    snprintf(s.airport, sizeof(s.airport), "VVTS");
     s.start_hour = 7;
     s.end_hour = 22;
     s.temp_offset_c10 = -5;
@@ -106,7 +107,8 @@ static void post_page(const char *html, char *body, size_t size)
     char value[2048];
     body[0] = '\0';
     for (const char *const *key = (const char *const[]){"ssid", "password", "place", "lat", "lon",
-                                                        "start", "end", "offset", NULL};
+                                                        "airport", "start", "end", "offset",
+                                                        NULL};
          *key != NULL; ++key) {
         CHECK(attribute(html, *key, value, sizeof(value)));
         encode_append(body, size, *key, value);
@@ -161,6 +163,8 @@ static void expect_round_trip(const station_settings_t *s)
 static void test_round_trip(void)
 {
     station_settings_t s = sample();
+    expect_round_trip(&s);
+    s.airport[0] = '\0';
     expect_round_trip(&s);
     station_settings_default(&s);  // a listed city
     snprintf(s.ssid, sizeof(s.ssid), "x");
@@ -256,6 +260,7 @@ static void test_lists(void)
         CHECK(strstr(page, cities[i].name) != NULL);
     }
     CHECK(strstr(page, "Custom") != NULL);
+    CHECK(strstr(page, "Airport code for current weather, e.g. VVTS (empty: off)") != NULL);
 }
 
 static void test_fits(void)

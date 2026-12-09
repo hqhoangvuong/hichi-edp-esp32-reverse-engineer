@@ -144,6 +144,8 @@ size_t station_setup_page_render(const station_setup_values_t *v, const char *er
                "maxlength=\"23\"");
     text_field(&p, "Latitude (only for Custom)", "lat", v->latitude, "maxlength=\"11\"");
     text_field(&p, "Longitude (only for Custom)", "lon", v->longitude, "maxlength=\"11\"");
+    text_field(&p, "Airport code for current weather, e.g. VVTS (empty: off)", "airport", v->airport,
+               "maxlength=\"8\" autocapitalize=\"characters\"");
     text_field(&p, "First update of the day (hour)", "start", v->start, "maxlength=\"2\"");
     text_field(&p, "Last update of the day (hour)", "end", v->end, "maxlength=\"2\"");
     text_field(&p, "Indoor temperature offset (degrees C)", "offset", v->offset, "maxlength=\"5\"");

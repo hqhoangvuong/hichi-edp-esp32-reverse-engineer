@@ -1,12 +1,8 @@
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
+#include "json_doc.h"
 #include "station_forecast.h"
-
-#define JSMN_STATIC
-#define JSMN_STRICT
-#include "jsmn.h"  // third_party/jsmn, v1.1.0, MIT
 
 enum { MAX_TOKENS = 128 };
 
@@ -76,106 +72,17 @@ bool station_forecast_url(const char *latitude, const char *longitude, char *out
 
 // ---- reply ----
 
-typedef struct {
-    const char *json;
-    const jsmntok_t *tok;
-    int count;
-} doc_t;
-
-// Index just past token i and everything inside it.
-static int skip(const doc_t *d, int i)
-{
-    int next = i + 1;
-    for (int child = 0; child < d->tok[i].size && next < d->count; ++child) {
-        next = skip(d, next);
-    }
-    return next;
-}
-
-static bool token_is(const doc_t *d, int i, const char *text)
-{
-    const jsmntok_t *t = &d->tok[i];
-    const size_t n = (size_t)(t->end - t->start);
-    return strlen(text) == n && memcmp(d->json + t->start, text, n) == 0;
-}
-
-// Value token of key in the object at index obj, or -1.
-static int member(const doc_t *d, int obj, const char *key)
-{
-    if (obj < 0 || d->tok[obj].type != JSMN_OBJECT) {
-        return -1;
-    }
-    int i = obj + 1;
-    for (int k = 0; k < d->tok[obj].size && i + 1 < d->count; ++k) {
-        if (d->tok[i].type == JSMN_STRING && token_is(d, i, key)) {
-            return i + 1;
-        }
-        i = skip(d, i);
-    }
-    return -1;
-}
-
-// Token of element index in the array at arr, or -1.
-static int element(const doc_t *d, int arr, int index)
-{
-    if (arr < 0 || d->tok[arr].type != JSMN_ARRAY || index >= d->tok[arr].size) {
-        return -1;
-    }
-    int i = arr + 1;
-    for (int k = 0; k < index && i < d->count; ++k) {
-        i = skip(d, i);
-    }
-    return i < d->count ? i : -1;
-}
-
-static bool is_null(const doc_t *d, int i)
-{
-    return i >= 0 && d->tok[i].type == JSMN_PRIMITIVE && token_is(d, i, "null");
-}
-
-static bool number(const doc_t *d, int i, double *value)
-{
-    if (i < 0 || d->tok[i].type != JSMN_PRIMITIVE) {
-        return false;
-    }
-    char text[32];
-    const int n = d->tok[i].end - d->tok[i].start;
-    if (n <= 0 || n >= (int)sizeof(text)) {
-        return false;
-    }
-    memcpy(text, d->json + d->tok[i].start, (size_t)n);
-    text[n] = '\0';
-    char *end;
-    *value = strtod(text, &end);
-    return end == text + n && (text[0] == '-' || (text[0] >= '0' && text[0] <= '9'));
-}
-
-static int round_half_away(double v)
-{
-    return v >= 0 ? (int)(v + 0.5) : -(int)(-v + 0.5);
-}
-
-static bool temperature(const doc_t *d, int i, int8_t *out)
+static bool sky(const json_doc_t *d, int i, station_sky_t *out)
 {
     double v;
-    if (!number(d, i, &v) || v < -60.0 || v > 60.0) {
-        return false;
-    }
-    *out = (int8_t)round_half_away(v);
-    return true;
-}
-
-static bool sky(const doc_t *d, int i, station_sky_t *out)
-{
-    double v;
-    if (!number(d, i, &v) || v < -1000.0 || v > 1000.0) {
+    if (!json_number(d, i, &v) || v < -1000.0 || v > 1000.0) {
         return false;
     }
     *out = station_sky_from_wmo((int)v);
     return true;
 }
 
-static bool date(const doc_t *d, int i, station_date_t *out)
+static bool date(const json_doc_t *d, int i, station_date_t *out)
 {
     if (i < 0 || d->tok[i].type != JSMN_STRING || d->tok[i].end - d->tok[i].start != 10) {
         return false;
@@ -197,51 +104,48 @@ static bool date(const doc_t *d, int i, station_date_t *out)
     return true;
 }
 
-static uint8_t rain(const doc_t *d, int i)
+static uint8_t rain(const json_doc_t *d, int i)
 {
     double v;
-    if (is_null(d, i) || !number(d, i, &v)) {
+    if (json_is_null(d, i) || !json_number(d, i, &v)) {
         return 0;
     }
-    const int pct = round_half_away(v);
+    const int pct = json_round(v);
     return (uint8_t)(pct < 0 ? 0 : pct > 100 ? 100 : pct);
 }
 
 bool station_forecast_parse(const char *json, size_t len, station_forecast_t *out)
 {
     jsmntok_t tokens[MAX_TOKENS];
-    jsmn_parser parser;
-    jsmn_init(&parser);
-    const int count = jsmn_parse(&parser, json, len, tokens, MAX_TOKENS);
-    if (count < 1 || tokens[0].type != JSMN_OBJECT) {
+    json_doc_t d;
+    if (!json_doc_parse(&d, tokens, MAX_TOKENS, json, len) || tokens[0].type != JSMN_OBJECT) {
         return false;
     }
-    const doc_t d = {json, tokens, count};
-    const int error = member(&d, 0, "error");
-    if (error >= 0 && token_is(&d, error, "true")) {
+    const int error = json_member(&d, 0, "error");
+    if (error >= 0 && json_token_is(&d, error, "true")) {
         return false;
     }
     station_forecast_t f;
     memset(&f, 0, sizeof(f));
-    const int current = member(&d, 0, "current");
-    if (!temperature(&d, member(&d, current, "temperature_2m"), &f.temp_c) ||
-        !sky(&d, member(&d, current, "weather_code"), &f.sky_now)) {
+    const int current = json_member(&d, 0, "current");
+    if (!json_temperature(&d, json_member(&d, current, "temperature_2m"), &f.temp_c) ||
+        !sky(&d, json_member(&d, current, "weather_code"), &f.sky_now)) {
         return false;
     }
-    const int daily = member(&d, 0, "daily");
-    const int times = member(&d, daily, "time");
-    const int codes = member(&d, daily, "weather_code");
-    const int highs = member(&d, daily, "temperature_2m_max");
-    const int lows = member(&d, daily, "temperature_2m_min");
-    const int rains = member(&d, daily, "precipitation_probability_max");
+    const int daily = json_member(&d, 0, "daily");
+    const int times = json_member(&d, daily, "time");
+    const int codes = json_member(&d, daily, "weather_code");
+    const int highs = json_member(&d, daily, "temperature_2m_max");
+    const int lows = json_member(&d, daily, "temperature_2m_min");
+    const int rains = json_member(&d, daily, "precipitation_probability_max");
     for (int k = 0; k < 2; ++k) {
-        if (!date(&d, element(&d, times, k), &f.day[k]) ||
-            !sky(&d, element(&d, codes, k), &f.sky[k]) ||
-            !temperature(&d, element(&d, highs, k), &f.high_c[k]) ||
-            !temperature(&d, element(&d, lows, k), &f.low_c[k])) {
+        if (!date(&d, json_element(&d, times, k), &f.day[k]) ||
+            !sky(&d, json_element(&d, codes, k), &f.sky[k]) ||
+            !json_temperature(&d, json_element(&d, highs, k), &f.high_c[k]) ||
+            !json_temperature(&d, json_element(&d, lows, k), &f.low_c[k])) {
             return false;
         }
-        f.rain_pct[k] = rain(&d, element(&d, rains, k));
+        f.rain_pct[k] = rain(&d, json_element(&d, rains, k));
     }
     *out = f;
     return true;

@@ -63,3 +63,12 @@ Detailed plan: `docs/superpowers/plans/2026-12-02-station-4-phone-setup.md`
 - [ ] 6. Charge per update measured; shorter Wi-Fi time
 - [x] 7. Only if needed: DS3231 powered only while awake **[owner, hardware]** — done 2026-12-08: both modules take VCC from GPIO0 (NTC removed), 0 V in deep sleep (owner measured), both found and the time kept (see `prototype/station/README.md`); the current saved and the boot-time feed through SCL are not measured
 - [ ] 8. Two-week battery soak and battery-life estimate
+
+## Airport weather
+
+Design `docs/superpowers/specs/2026-12-03-airport-weather-design.md`, plan `docs/superpowers/plans/2026-12-03-station-airport-weather.md`: the current temperature and rain, drizzle, thunderstorm or fog from an airport's METAR report, for an airport code set on the setup page.
+
+- [x] 1. Report parsing and merging (host-tested)
+- [x] 2. The airport setting: setup page, saved settings version 2 (version 1 refused, no migration)
+- [x] 3. The second request after the forecast, and the docs (builds; not run on hardware)
+- [ ] 4. Hardware run **[approval]**: settings entered again with airport `VVTS`, one wake with a report used, one with the airport empty

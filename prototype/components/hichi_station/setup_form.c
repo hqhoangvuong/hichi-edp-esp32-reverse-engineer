@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "station_date.h"
+#include "station_metar.h"
 
 enum {
     BIRTHDAYS_TEXT_MAX = 2048,
@@ -178,6 +179,36 @@ static bool parse_place(const form_t *f, station_settings_t *s)
     return true;
 }
 
+// Four letters or empty; a missing key keeps the saved airport.
+static bool parse_airport(const form_t *f, station_settings_t *s)
+{
+    char text[16];
+    const value_t v = find(f, "airport", text, sizeof(text));
+    if (v == VALUE_MISSING) {
+        return true;
+    }
+    char *code = text;
+    if (v == VALUE_OK) {
+        while (*code == ' ') {
+            ++code;
+        }
+        size_t len = strlen(code);
+        while (len > 0 && code[len - 1] == ' ') {
+            code[--len] = '\0';
+        }
+        for (size_t i = 0; i < len; ++i) {
+            if (code[i] >= 'a' && code[i] <= 'z') {
+                code[i] = (char)(code[i] - 'a' + 'A');
+            }
+        }
+    }
+    if (v == VALUE_BAD || (code[0] != '\0' && !station_metar_airport_ok(code))) {
+        return fail(f, "Airport: four letters, for example VVTS, or empty.");
+    }
+    memcpy(s->airport, code, strlen(code) + 1);  // at most four letters
+    return true;
+}
+
 static bool parse_wifi(const form_t *f, station_settings_t *s)
 {
     char ssid[sizeof(s->ssid)], password[sizeof(s->password)], open[4];
@@ -311,8 +342,8 @@ bool station_setup_form_apply(const char *body, size_t len, const station_settin
 {
     const form_t f = {body, len, error, error_size};
     station_settings_t s = *current;
-    if (!parse_wifi(&f, &s) || !parse_place(&f, &s) || !parse_hours(&f, &s) ||
-        !parse_offset(&f, &s) || !parse_birthdays(&f, &s)) {
+    if (!parse_wifi(&f, &s) || !parse_place(&f, &s) || !parse_airport(&f, &s) ||
+        !parse_hours(&f, &s) || !parse_offset(&f, &s) || !parse_birthdays(&f, &s)) {
         return false;
     }
     parse_holidays(&f, &s);
@@ -342,6 +373,7 @@ void station_setup_values_from_form(const char *body, size_t len, station_setup_
     typed(&f, "place", out->place, sizeof(out->place));
     typed(&f, "lat", out->latitude, sizeof(out->latitude));
     typed(&f, "lon", out->longitude, sizeof(out->longitude));
+    typed(&f, "airport", out->airport, sizeof(out->airport));
     typed(&f, "start", out->start, sizeof(out->start));
     typed(&f, "end", out->end, sizeof(out->end));
     typed(&f, "offset", out->offset, sizeof(out->offset));
@@ -377,6 +409,7 @@ void station_setup_values_from_settings(const station_settings_t *s, station_set
     }
     snprintf(out->latitude, sizeof(out->latitude), "%s", s->latitude);
     snprintf(out->longitude, sizeof(out->longitude), "%s", s->longitude);
+    snprintf(out->airport, sizeof(out->airport), "%s", s->airport);
     snprintf(out->start, sizeof(out->start), "%u", s->start_hour);
     snprintf(out->end, sizeof(out->end), "%u", s->end_hour);
     const int magnitude = s->temp_offset_c10 < 0 ? -s->temp_offset_c10 : s->temp_offset_c10;

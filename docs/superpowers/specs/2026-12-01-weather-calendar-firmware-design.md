@@ -135,6 +135,7 @@ Rules for sharpness (owner goal): the panel has four flat colours and no grey, s
 ### 5.6 Weather
 
 - Open-Meteo forecast API over HTTPS (ESP-IDF certificate bundle), no API key. Free for non-commercial use; one request an hour is far inside its limits.
+- Airport report (amended 2026-12-03, `2026-12-03-airport-weather-design.md`): when an airport is set, a second request an hour gets its METAR from aviationweather.gov, which replaces the current temperature and the current rain, drizzle, thunderstorm or fog. So up to two requests an hour.
 - Data: current temperature and weather code, today's and tomorrow's high/low and rain probability. Map WMO weather codes to a small set of icons drawn for this project (clear, partly cloudy, cloudy, fog, drizzle, rain, thunderstorm), in the style of the mockup.
 - Location: latitude/longitude plus a display name. Setup offers a list of major Vietnamese cities and a custom latitude/longitude.
 - Failure: keep the last good data in RTC memory or NVS. If the data is older than 2 hours, show it with its time ("Weather from 11:00") and an offline mark; if there has never been data, show "No weather yet" in the strip. The calendar always renders.
@@ -142,7 +143,7 @@ Rules for sharpness (owner goal): the panel has four flat colours and no grey, s
 ### 5.7 Setup from a phone
 
 - **Entering setup:** on first boot (no Wi-Fi saved), and by a long press (≥ 3 s) of the button. A short press refreshes now. This needs the button on GPIO2 (see 5.9); until confirmed, setup on first boot only, plus a build-time option to force setup.
-- Setup mode starts a Wi-Fi access point with a random WPA2 password, and the e-paper shows the network name, password and address. A captive-portal page (HTTP inside that private network) offers: Wi-Fi network and password, location, active hours, holiday on/off list, birthdays, temperature offset. Changes are sent with POST, never GET.
+- Setup mode starts a Wi-Fi access point with a random WPA2 password, and the e-paper shows the network name, password and address. A captive-portal page (HTTP inside that private network) offers: Wi-Fi network and password, location, airport code (amended 2026-12-03, `2026-12-03-airport-weather-design.md`), active hours, holiday on/off list, birthdays, temperature offset. Changes are sent with POST, never GET.
 - Setup mode ends after saving or after 10 minutes, then the normal schedule resumes.
 - Settings live in a new NVS namespace. The Wi-Fi password is never logged or shown.
 
