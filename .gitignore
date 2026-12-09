@@ -13,3 +13,4 @@ reverse-engineering/decompiled/
 /.venv/
 /.fonts/
 __pycache__/
+.vscode/
